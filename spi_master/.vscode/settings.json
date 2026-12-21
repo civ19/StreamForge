@@ -2,8 +2,11 @@
     "idf.customExtraVars": {
         "IDF_TARGET": "esp32s3"
     },
-    "idf.currentSetup": "C:\\esp\\v5.5.5\\esp-idf",
+    "idf.currentSetup": "C:\\esp\\v5.5.5\\.espressif\\v5.5.5\\esp-idf",
+<<<<<<< HEAD
+=======
     "idf.portWin": "COM8",
+>>>>>>> 91ddc0d (Make makefile)
     "idf.openOcdConfigs": [
         "board/esp32s3-builtin.cfg"
     ],
@@ -12,6 +15,11 @@
       "--background-index",
       "--query-driver=**",
       "--compile-commands-dir=c:\\Summer_2026\\Embedded\\ESP32\\Projects\\StreamForge\\spi_master\\build"
-    ]
+    ],
+<<<<<<< HEAD
+    "idf.port": "COM8"
+=======
+    "idf.port": "COM5"
+>>>>>>> 91ddc0d (Make makefile)
     
 }

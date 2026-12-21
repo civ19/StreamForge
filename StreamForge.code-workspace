@@ -1,6 +1,10 @@
 {
 	"folders": [
 		{
+			"name": "StreamForge - Root",
+			"path": "."
+		},
+		{
 			"name": "Production - Master",
 			"path": "./spi_master"
 		},
