@@ -7,7 +7,10 @@ SLAVE_DIR = spi_slave
 TEST_DIR = test_app
 TEST_TARGET ?= $(PORT_MASTER)
 
-.PHONY: monitor-slave monitor-master monitor-test flash-master flash-slave flash-test build-master build-slave build-test build clean-master clean-slave clean-test clean
+MASTER_CHIP = esp32
+SLAVE_CHIP = esp32s3
+
+.PHONY: mon-slave mon-master mon-test flash-master flash-slave flash-test build-master build-slave build-test build clean-master clean-slave clean-test clean
 
 
 #overarching targets involving both master and slave
@@ -17,8 +20,12 @@ build: build-master build-slave build-test
 
 clean: clean-master clean-slave clean-test
 
+set-targets:
+	$(IDF) -C $(MASTER_DIR) set-target $(MASTER_CHIP)
+	$(IDF) -C $(SLAVE_DIR) set-target $(SLAVE_CHIP)
+
 #spi master
-monitor-master: 
+mon-master: 
 	$(IDF) -C $(MASTER_DIR) -p $(PORT_MASTER) flash monitor
 
 flash-master:
@@ -32,7 +39,7 @@ build-master:
 
 
 #spi slave
-monitor-slave: 
+mon-slave: 
 	$(IDF) -C $(SLAVE_DIR) -p $(PORT_SLAVE) flash monitor
 
 flash-slave:
@@ -46,7 +53,7 @@ build-slave:
 
 
 #streamforge test targets. 
-monitor-test: 
+mon-test: 
 	$(IDF) -C $(TEST_DIR) -p $(TEST_TARGET) flash monitor
 
 flash-test:
