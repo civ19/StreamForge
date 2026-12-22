@@ -82,6 +82,8 @@ test_app/
   tests.md
 .gitignore
 .repomixignore
+CMakeLists.txt
+Makefile
 README.md
 StreamForge.code-workspace
 </directory_structure>
@@ -204,46 +206,6 @@ cmake_minimum_required(VERSION 3.16)
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 project(spi_master)
-</file>
-
-<file path="test_app/tests.md">
-Right-sized: 8 tests
-These are the ones that each back a specific resume claim or produce a real interview story:
-
-heap_caps_malloc returns NULL → clean error, no crash - done 
-Oversized payload → dropped, no write past the end
-Wrong magic byte → dropped, and downstream not called
-Sequence gap → error counter increments, pipeline continues
-Sequence counter wraparound → no false error
-spi_device_transmit fails → error propagated and buffer released
-Transaction length set in bits, not bytes
-Alloc/free loop → zero heap delta
-
-my goal is to go fast but still write code. do i have enough info for the first heap caps test?
-</file>
-
-<file path="StreamForge.code-workspace">
-{
-	"folders": [
-		{
-			"name": "Production - Master",
-			"path": "./spi_master"
-		},
-		{
-			"name": "Production - Slave",
-			"path": "./spi_slave"
-		},
-		{
-			"name": "Production - Test",
-			"path": "./test_app"
-		},
-		{
-			"name": "Production - Shared",
-			"path": "./shared"
-		}
-	],
-	"settings": {}
-}
 </file>
 
 <file path="shared/utils/dma_mgr.c">
@@ -508,6 +470,26 @@ DEFINE_FFF_GLOBALS;
 
 </file>
 
+<file path="test_app/tests.md">
+Right-sized: 8 tests
+These are the ones that each back a specific resume claim or produce a real interview story:
+
+heap_caps_malloc returns NULL → clean error, no crash - done 
+Oversized payload → dropped, no write past the end
+Wrong magic byte → dropped, and downstream not called
+Sequence gap → error counter increments, pipeline continues
+Sequence counter wraparound → no false error
+spi_device_transmit fails → error propagated and buffer released
+Transaction length set in bits, not bytes
+Alloc/free loop → zero heap delta
+
+my goal is to go fast but still write code. do i have enough info for the first heap caps test?
+
+FAQ:
+
+Why one big func for process bool?
+</file>
+
 <file path=".repomixignore">
 # Absolute exclusion of Espressif config files
 sdkconfig
@@ -521,6 +503,605 @@ build/
 .idea/
 .vscode/
 dependencies.lock
+</file>
+
+<file path="CMakeLists.txt">
+cmake_minimum_required(VERSION 3.16)
+
+include($ENV{IDF_PATH}/tools/cmake/project.cmake)
+project(StreamForge)
+</file>
+
+<file path="StreamForge.code-workspace">
+{
+	"folders": [
+		{
+			"name": "StreamForge - Root",
+			"path": "."
+		},
+		{
+			"name": "Production - Master",
+			"path": "./spi_master"
+		},
+		{
+			"name": "Production - Slave",
+			"path": "./spi_slave"
+		},
+		{
+			"name": "Production - Test",
+			"path": "./test_app"
+		},
+		{
+			"name": "Production - Shared",
+			"path": "./shared"
+		}
+	],
+	"settings": {}
+}
+</file>
+
+<file path="shared/utils/CMakeLists.txt">
+# Production - Shared/CMakeLists.txt
+idf_component_register(SRCS "forge_log.c"
+                            "dma_mgr.c"
+                       INCLUDE_DIRS "."
+                       REQUIRES driver)
+</file>
+
+<file path="shared/utils/app_types.h">
+#pragma once
+#include <inttypes.h>
+
+#define DATA_SIZE 14
+
+#include "dma_mgr.h"
+
+typedef struct {
+    uint8_t id;
+    uint8_t *tx_buf;
+    uint8_t *rx_buf;
+} AppBuffer;
+</file>
+
+<file path="test_app/CMakeLists.txt">
+cmake_minimum_required(VERSION 3.16)
+
+# 1. Map directly to your physical hard drive folders
+set(EXTRA_COMPONENT_DIRS 
+    "${CMAKE_CURRENT_SOURCE_DIR}/../spi_master/main/spi_master_pipeline"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../spi_slave/main/spi_slave_pipeline"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../spi_slave/main/buffering"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../shared/utils"
+)
+
+# 2. Pull in core project definitions natively
+include($ENV{IDF_PATH}/tools/cmake/project.cmake)
+
+project(streamforge_tests)
+</file>
+
+<file path=".gitignore">
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Directory metadata
+.directory
+
+# Temporary files
+*~
+*.swp
+*.swo
+*.bak
+*.tmp
+
+# Log files
+*.log
+
+# Build artifacts and directories
+**/build/
+build/
+*.o
+*.a
+*.out
+*.exe # For any host-side utilities compiled on Windows
+
+# ESP-IDF specific build outputs
+*.bin
+*.elf
+*.map
+flasher_args.json # Generated in build directory
+sdkconfig.old
+sdkconfig
+
+# ESP-IDF dependencies
+# For older versions or manual component management
+/components/.idf/
+**/components/.idf/
+# For modern ESP-IDF component manager
+managed_components/
+# If ESP-IDF tools are installed/referenced locally to the project
+.espressif/
+
+# CMake generated files
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+install_manifest.txt
+CTestTestfile.cmake
+
+# Python environment files
+*.pyc
+*.pyo
+*.pyd
+__pycache__/
+*.egg-info/
+dist/
+
+# Virtual environment folders
+venv/
+.venv/
+env/
+
+# Language Servers
+.clangd/
+.ccls-cache/
+compile_commands.json
+
+# Windows specific
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# User-specific configuration files
+*.user
+*.workspace # General workspace files, can be from various tools
+*.suo       # Visual Studio Solution User Options
+*.sln.docstates # Visual Studio
+
+.xml
+.repomixigno
+</file>
+
+<file path="spi_slave/main/spi_slave_pipeline/spi_slave.c">
+#include "spi_slave.h"
+
+#include "driver/spi_slave.h"
+#include "driver/gpio.h"
+#include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "freertos/queue.h"
+#include "buffering/buf_mgr.h"
+
+#include "forge_err.h"
+#include "forge_log.h"
+#include "dma_mgr.h"
+
+#include <stddef.h>
+
+//esp32s3
+// ESP32-S3 wroom — SPI master
+#define MOSI GPIO_NUM_11
+#define MISO GPIO_NUM_13
+#define SCLK GPIO_NUM_12
+#define CS   GPIO_NUM_10
+
+
+static const char *TAG = "SPI_SLAVE";
+
+
+typedef struct {
+    AppBuffer app_buf;
+    spi_slave_transaction_t _etrans;
+    
+} EngineBuffer;
+
+esp_err_t init_slave_bus(void) {
+    spi_bus_config_t slave_bus_conf = {};
+    slave_bus_conf.mosi_io_num = MOSI;
+    slave_bus_conf.miso_io_num = MISO;
+    slave_bus_conf.max_transfer_sz = 1024;
+    slave_bus_conf.quadhd_io_num = -1;
+    slave_bus_conf.quadwp_io_num = -1;
+    slave_bus_conf.sclk_io_num = SCLK;
+    
+
+    mutex_log('I', TAG, "SPI Slave bus initialized.");
+    esp_err_t ret;
+
+     
+
+    spi_slave_interface_config_t slave_cfg = {};
+    slave_cfg.mode = 0;
+    slave_cfg.queue_size = 1;
+    slave_cfg.spics_io_num = CS;
+
+    CHECK_ERR(ret = spi_slave_initialize(SPI2_HOST, &slave_bus_conf, &slave_cfg, SPI_DMA_CH_AUTO), return ret);
+
+    mutex_log('I', TAG, "SPI Slave dev initialized.");
+    return ESP_OK;
+    
+
+
+}
+
+
+void init_trans(spi_slave_transaction_t *_trans, uint8_t *tx_buf, uint8_t *rx_buf, size_t p_size) { 
+
+    memset(_trans, 0, sizeof(spi_slave_transaction_t)); //clearing the mem loc
+    //setting the buffers
+    _trans->tx_buffer = tx_buf;
+    _trans->rx_buffer = rx_buf;
+    _trans->length = p_size * 8;
+
+}
+
+esp_err_t check_bufs(uint8_t* tx_buf, uint8_t* rx_buf, const char* msg) {
+
+    if (tx_buf == NULL || rx_buf == NULL) { //validation check 
+        mutex_log('E', TAG, msg);
+        free(tx_buf);
+        free(rx_buf);
+        return ESP_ERR_NO_MEM;
+    }
+
+    return ESP_OK;
+    
+}
+
+esp_err_t scale_buf_alloc(uint8_t **tx_buf, uint8_t** rx_buf, size_t n_bufs, size_t bytes) {
+    
+    esp_err_t ret;
+
+    for(int i = 0; i<n_bufs; i++) { //allocating the bytes. n_bufs ius number of buffers were doing, which is equal to the trasnactions numnber
+        tx_buf[i] = dma_alloc(bytes);
+        rx_buf[i] = dma_alloc(bytes);
+
+        ret = check_bufs(tx_buf[i], rx_buf[i], "dma_alloc Pre loop failed. No Memory.");
+        if (ret != ESP_OK) return ret;
+    }
+
+    return ESP_OK;
+}
+
+static EngineBuffer bufs[2];
+
+esp_err_t init_slave_engine_bufs(QueueHandle_t to_empty_queue) {
+    for(int i = 0; i<2; i++) {
+        //allocate dma buffers
+        bufs[i].app_buf.rx_buf = dma_alloc(PKT_SIZE);
+        bufs[i].app_buf.tx_buf = dma_alloc(PKT_SIZE);
+        bufs[i].app_buf.id = i;
+
+        //assertions
+        assert(bufs[i].app_buf.rx_buf != NULL);
+        assert(bufs[i].app_buf.tx_buf != NULL);
+
+        //setting to 0
+        memset(bufs[i].app_buf.rx_buf, 0x00, PKT_SIZE); //setting a pkt_size buffer to 0
+        memset(bufs[i].app_buf.tx_buf, 0x00, PKT_SIZE); //setting a pkt_size buffer to 0
+        memset(&bufs[i]._etrans, 0, sizeof(spi_slave_transaction_t));
+
+        //spi hardware config
+        init_trans(&bufs[i]._etrans, bufs[i].app_buf.tx_buf, bufs[i].app_buf.rx_buf, PKT_SIZE);
+
+        bufs[i]._etrans.user = (void*)&bufs[i].app_buf; //safe bucket
+
+        //pushing app buf 
+        AppBuffer *pv_app = &bufs[i].app_buf;
+        xQueueSend(to_empty_queue, &pv_app, 0);
+    }
+
+    return ESP_OK;
+}
+
+
+void slave_transmit_task(void *pv) {
+    printf("SLAVE TASK STARTED\n");
+    esp_err_t ret;
+
+    AppBuffer *empty_buf = NULL;         
+    spi_slave_transaction_t *ret_trans = NULL; 
+
+    // PRIME THE PIPELINE: Load BOTH hardware slots immediately at startup
+    for (int i = 0; i < 2; i++) {
+        if (xQueueReceive(empty_queue, &empty_buf, portMAX_DELAY)) {
+            EngineBuffer *engine_buf = (EngineBuffer *)((char *)empty_buf - offsetof(EngineBuffer, app_buf));
+            spi_slave_queue_trans(SPI2_HOST, &engine_buf->_etrans, portMAX_DELAY);
+        }
+    }
+
+    for(;;) {
+     
+        //block until the oldest queued transaction completes
+        ret = spi_slave_get_trans_result(SPI2_HOST, &ret_trans, pdMS_TO_TICKS(1000)); //result goes in ret trans
+
+        if (ret == ESP_ERR_TIMEOUT) continue; 
+        else if (ret != ESP_OK) {
+            mutex_log('E', TAG, "Fatal Hardware SPI Transaction Error!");
+            vTaskDelete(NULL);
+        }
+
+        //extract the clean application token from the finished transaction's bucket
+        AppBuffer *finished_buf = (AppBuffer *)ret_trans->user;
+
+      
+        // This prints out the rx_buf array values up to PKT_SIZE in Hex format
+        ESP_LOG_BUFFER_HEX("SPI_SLAVE_ENGINE", finished_buf->rx_buf, PKT_SIZE);
+
+        //transfer the clean public token over to the application layer / CPU
+        xQueueSend(full_queue, &finished_buf, 0);
+
+        if(xQueueReceive(empty_queue, &empty_buf, portMAX_DELAY)) {
+            EngineBuffer *engine_buf = (EngineBuffer *)((char*)empty_buf - offsetof(EngineBuffer, app_buf));
+            spi_slave_queue_trans(SPI2_HOST, &engine_buf->_etrans, portMAX_DELAY);
+        }
+    }
+}
+</file>
+
+<file path="spi_slave/CMakeLists.txt">
+cmake_minimum_required(VERSION 3.16)
+
+
+include($ENV{IDF_PATH}/tools/cmake/project.cmake)
+project(spi_slave)
+</file>
+
+<file path="Makefile">
+IDF = idf.py
+PORT_MASTER ?= COM7
+PORT_SLAVE ?= COM5
+
+MASTER_DIR = spi_master
+SLAVE_DIR = spi_slave
+TEST_DIR = test_app
+TEST_TARGET ?= $(PORT_MASTER)
+
+MASTER_CHIP = esp32
+SLAVE_CHIP = esp32s3
+
+.PHONY: mon-slave mon-master mon-test flash-master flash-slave flash-test build-master build-slave build-test build clean-master clean-slave clean-test clean
+
+
+#overarching targets involving both master and slave
+all: build
+
+build: build-master build-slave build-test
+
+clean: clean-master clean-slave clean-test
+
+set-targets:
+	$(IDF) -C $(MASTER_DIR) set-target $(MASTER_CHIP)
+	$(IDF) -C $(SLAVE_DIR) set-target $(SLAVE_CHIP)
+
+#spi master
+mon-master: 
+	$(IDF) -C $(MASTER_DIR) -p $(PORT_MASTER) flash monitor
+
+flash-master:
+	$(IDF) -C $(MASTER_DIR) -p $(PORT_MASTER) flash
+
+clean-master:
+	$(IDF) -C $(MASTER_DIR) clean
+
+build-master:
+	$(IDF) -C $(MASTER_DIR) build
+
+
+#spi slave
+mon-slave: 
+	$(IDF) -C $(SLAVE_DIR) -p $(PORT_SLAVE) flash monitor
+
+flash-slave:
+	$(IDF) -C $(SLAVE_DIR) -p $(PORT_SLAVE) flash
+
+clean-slave:
+	$(IDF) -C $(SLAVE_DIR) clean 
+
+build-slave: 
+	$(IDF) -C $(SLAVE_DIR) build
+
+
+#streamforge test targets. 
+mon-test: 
+	$(IDF) -C $(TEST_DIR) -p $(TEST_TARGET) flash monitor
+
+flash-test:
+	$(IDF) -C $(TEST_DIR) -p $(TEST_TARGET) flash
+
+clean-test:
+	$(IDF) -C $(TEST_DIR) clean 
+
+build-test: 
+	$(IDF) -C $(TEST_DIR) build
+</file>
+
+<file path="test_app/main/main.c">
+#include "unity.h"
+
+extern void test_dma_alloc_returns_null_cleanly(void);
+extern void test_wrong_magic_byte_drops(void);
+
+void app_main(void) {
+    
+    UNITY_BEGIN();
+    RUN_TEST(test_dma_alloc_returns_null_cleanly);
+    RUN_TEST(test_wrong_magic_byte_drops);
+
+    UNITY_END();
+}
+</file>
+
+<file path="spi_master/main/main.c">
+#include "driver/spi_master.h"
+#include "driver/spi_slave.h"
+#include "spi_master_pipeline/spi_master.h"
+
+#include "forge_err.h"
+#include "forge_log.h"
+
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "freertos/semphr.h"
+
+static const char *TAG = "MAIN_MASTER";
+
+void app_main(void) {
+
+    
+    printMutex = xSemaphoreCreateMutex();
+    
+    esp_err_t err;
+
+    CHECK_ERR(err = init_spi_bus(), return);
+    CHECK_ERR(err = init_spi_devs(), return);
+
+    
+    vTaskDelay(pdMS_TO_TICKS(1000));
+    xTaskCreatePinnedToCore(master_transmit_task, "MasterTransmit", 8192, NULL, 5, NULL, 1);
+    
+}
+</file>
+
+<file path="test_app/main/CMakeLists.txt">
+idf_component_register(
+    SRCS 
+        "main.c"
+        "test_crc.c"
+        "fff_globals.c"
+        "../../spi_master/main/spi_master_pipeline/spi_master.c"
+        "../../spi_slave/main/buffering/buf_mgr.c"
+    INCLUDE_DIRS 
+        "."
+        "../../spi_master/main/spi_master_pipeline"
+        "../../spi_slave/main/spi_slave_pipeline"
+        "../../spi_slave/main/buffering"
+        "../../shared/utils"
+    REQUIRES
+        utils
+        unity
+        esp_timer
+        esp_driver_spi
+        esp_rom
+)
+</file>
+
+<file path="spi_master/main/CMakeLists.txt">
+idf_component_register(SRCS "main.c"
+                            "spi_master_pipeline/spi_master.c"
+                            "../../shared/utils/forge_log.c"
+                            "../../shared/utils/dma_mgr.c"
+                    
+                    INCLUDE_DIRS "."
+                                 "spi_master_pipeline"
+                                 "../../shared/utils"
+                                 
+                    REQUIRES driver
+                             esp_driver_spi
+                             esp_rom
+                             
+                             
+                    )
+</file>
+
+<file path="spi_slave/main/CMakeLists.txt">
+idf_component_register(SRCS "main.c"
+                            "spi_slave_pipeline/spi_slave.c"
+                            "../../shared/utils/forge_log.c"
+                            "../../shared/utils/dma_mgr.c"
+                            "buffering/buf_mgr.c"
+                    
+                    INCLUDE_DIRS "."
+                                 "spi_slave_pipeline"
+                                 "../../shared/utils"
+                    REQUIRES driver
+                             esp_timer
+                             esp_rom
+                    )
+</file>
+
+<file path="test_app/main/test_crc.c">
+#include "unity.h"
+#include "fff.h"
+#include "app_types.h"
+#include "forge_log.h"
+#include "esp_log.h"
+
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "freertos/queue.h"
+
+
+#include "spi_master.h"
+#include "buf_mgr.h"
+
+FAKE_VALUE_FUNC(void *, dma_alloc, size_t);
+
+
+void setUp(void) {
+    RESET_FAKE(dma_alloc);
+}
+
+void tearDown(void) {
+    
+}
+
+void test_dma_alloc_returns_null_cleanly(void) {
+    //ARRANGE
+    dma_alloc_fake.return_val = NULL; //should return null
+    
+    
+    uint8_t *tx[1] = {0};
+    uint8_t *rx[1] = {0};
+
+    esp_err_t ret = scale_buf_alloc(tx, rx, 1, 16);
+    TEST_ASSERT_EQUAL_HEX32(ESP_ERR_NO_MEM, ret);
+
+}
+
+void test_wrong_magic_byte_drops(void) {
+    //ARRANGE
+    
+    uint8_t mock_rx_data[PKT_SIZE] = {0};
+    uint8_t mock_tx_data[PKT_SIZE] = {0};
+
+    mock_rx_data[0] = 0x3A;
+    mock_rx_data[1] = 0x05;
+
+    AppBuffer mock_buf = {
+        .id = 1,
+        .rx_buf = mock_rx_data,
+        .tx_buf = mock_tx_data
+    };
+
+    bool mock_sync_state = false;
+
+    //ACT
+    bool result = process_received_packet(&mock_buf, &mock_sync_state);
+    
+    //ASSERT
+    TEST_ASSERT_FALSE_MESSAGE(result, "Streamforge failed to drop a packet with a bad magic byte!");
+
+    for(int i = 0; i<PKT_SIZE; i++) {
+        TEST_ASSERT_EQUAL(0x00,mock_rx_data[i]);
+        TEST_ASSERT_EQUAL(0x00, mock_tx_data[i]);
+    }
+
+
+    
+}
+/*
+Test 1: Absolute Packet Drop (Invalid Magic Byte)
+
+What it tests: A packet arrives with correct CRC but Byte 0 is missing the 0x5A token
+ (simulating a loose connection or bit-shift alignment error).
+
+Expected behavior: The application must instantly discard the block, 
+execute zero business logic, and recycle the exact same pointer back to the empty_queue
+*/
 </file>
 
 <file path="README.md">
@@ -825,17 +1406,18 @@ rather than simply demonstrating that SPI communication works.
 
 ### Technology
 
-| Area            | Technology                  |
-| --------------- | --------------------------- |
-| MCU             | ESP32-S3                    |
-| Language        | C                           |
-| Framework       | ESP-IDF                     |
-| RTOS            | FreeRTOS                    |
-| Communication   | SPI                         |
-| Data Transfer   | DMA                         |
-| Synchronization | FreeRTOS Queues             |
-| Memory          | DMA-capable heap            |
-| Testing         | Stress / validation testing |
+| Area | Technology |
+| :--- | :--- |
+| MCUs | ESP32-S3 & ESP32 |
+| Language | C |
+| Framework | ESP-IDF |
+| RTOS | FreeRTOS |
+| Communication | SPI |
+| Data Transfer | DMA |
+| Synchronization | FreeRTOS Queues |
+| Memory | DMA-capable heap |
+| Testing | Stress / validation testing |
+
 
 ---
 
@@ -896,6 +1478,21 @@ Core SPI/DMA pipeline:
 
 **v1.3.0**
 
+Closed-loop buffer occupancy control:
+
+<<<<<<< HEAD
+-PID-based adaptive rate regulation (where the data source or consumer rate is controllable)
+-Dynamic adjustment of producer/consumer rates
+-Buffer occupancy monitoring and target regulation
+=======
+- PID-based adaptive rate regulation (where the data source or consumer rate is controllable)
+- Dynamic adjustment of producer/consumer rates
+- Buffer occupancy monitoring and target regulation
+>>>>>>> f71cbb4 (Fix file hierarchies)
+Stability, response-time and underrun/overrun performance benchmarking
+
+**v1.4.0**
+
 - Higher-throughput SPI architecture:
 - Quad SPI
 - larger transactions
@@ -920,420 +1517,12 @@ Potential extensions include:
 These are intentionally secondary to keeping the core pipeline understandable and reliable.
 </file>
 
-<file path="shared/utils/CMakeLists.txt">
-# Production - Shared/CMakeLists.txt
-idf_component_register(SRCS "forge_log.c"
-                            "dma_mgr.c"
-                       INCLUDE_DIRS "."
-                       REQUIRES driver)
-</file>
-
-<file path="shared/utils/app_types.h">
-#pragma once
-#include <inttypes.h>
-
-#define DATA_SIZE 14
-
-#include "dma_mgr.h"
-
-typedef struct {
-    uint8_t id;
-    uint8_t *tx_buf;
-    uint8_t *rx_buf;
-} AppBuffer;
-</file>
-
-<file path="spi_slave/main/spi_slave_pipeline/spi_slave.c">
-#include "spi_slave.h"
-
-#include "driver/spi_slave.h"
-#include "driver/gpio.h"
-#include "esp_log.h"
-#include "freertos/FreeRTOS.h"
-#include "freertos/task.h"
-#include "freertos/queue.h"
-#include "buffering/buf_mgr.h"
-
-#include "forge_err.h"
-#include "forge_log.h"
-#include "dma_mgr.h"
-
-#include <stddef.h>
-
-//esp32s3
-// ESP32-S3 wroom — SPI master
-#define MOSI GPIO_NUM_11
-#define MISO GPIO_NUM_13
-#define SCLK GPIO_NUM_12
-#define CS   GPIO_NUM_10
-
-
-static const char *TAG = "SPI_SLAVE";
-
-
-typedef struct {
-    AppBuffer app_buf;
-    spi_slave_transaction_t _etrans;
-    
-} EngineBuffer;
-
-esp_err_t init_slave_bus(void) {
-    spi_bus_config_t slave_bus_conf = {};
-    slave_bus_conf.mosi_io_num = MOSI;
-    slave_bus_conf.miso_io_num = MISO;
-    slave_bus_conf.max_transfer_sz = 1024;
-    slave_bus_conf.quadhd_io_num = -1;
-    slave_bus_conf.quadwp_io_num = -1;
-    slave_bus_conf.sclk_io_num = SCLK;
-    
-
-    mutex_log('I', TAG, "SPI Slave bus initialized.");
-    esp_err_t ret;
-
-     
-
-    spi_slave_interface_config_t slave_cfg = {};
-    slave_cfg.mode = 0;
-    slave_cfg.queue_size = 1;
-    slave_cfg.spics_io_num = CS;
-
-    CHECK_ERR(ret = spi_slave_initialize(SPI2_HOST, &slave_bus_conf, &slave_cfg, SPI_DMA_CH_AUTO), return ret);
-
-    mutex_log('I', TAG, "SPI Slave dev initialized.");
-    return ESP_OK;
-    
-
-
-}
-
-
-void init_trans(spi_slave_transaction_t *_trans, uint8_t *tx_buf, uint8_t *rx_buf, size_t p_size) { 
-
-    memset(_trans, 0, sizeof(spi_slave_transaction_t)); //clearing the mem loc
-    //setting the buffers
-    _trans->tx_buffer = tx_buf;
-    _trans->rx_buffer = rx_buf;
-    _trans->length = p_size * 8;
-
-}
-
-esp_err_t check_bufs(uint8_t* tx_buf, uint8_t* rx_buf, const char* msg) {
-
-    if (tx_buf == NULL || rx_buf == NULL) { //validation check 
-        mutex_log('E', TAG, msg);
-        free(tx_buf);
-        free(rx_buf);
-        return ESP_ERR_NO_MEM;
-    }
-
-    return ESP_OK;
-    
-}
-
-esp_err_t scale_buf_alloc(uint8_t **tx_buf, uint8_t** rx_buf, size_t n_bufs, size_t bytes) {
-    
-    esp_err_t ret;
-
-    for(int i = 0; i<n_bufs; i++) { //allocating the bytes. n_bufs ius number of buffers were doing, which is equal to the trasnactions numnber
-        tx_buf[i] = dma_alloc(bytes);
-        rx_buf[i] = dma_alloc(bytes);
-
-        ret = check_bufs(tx_buf[i], rx_buf[i], "dma_alloc Pre loop failed. No Memory.");
-        if (ret != ESP_OK) return ret;
-    }
-
-    return ESP_OK;
-}
-
-static EngineBuffer bufs[2];
-
-esp_err_t init_slave_engine_bufs(QueueHandle_t to_empty_queue) {
-    for(int i = 0; i<2; i++) {
-        //allocate dma buffers
-        bufs[i].app_buf.rx_buf = dma_alloc(PKT_SIZE);
-        bufs[i].app_buf.tx_buf = dma_alloc(PKT_SIZE);
-        bufs[i].app_buf.id = i;
-
-        //assertions
-        assert(bufs[i].app_buf.rx_buf != NULL);
-        assert(bufs[i].app_buf.tx_buf != NULL);
-
-        //setting to 0
-        memset(bufs[i].app_buf.rx_buf, 0x00, PKT_SIZE); //setting a pkt_size buffer to 0
-        memset(bufs[i].app_buf.tx_buf, 0x00, PKT_SIZE); //setting a pkt_size buffer to 0
-        memset(&bufs[i]._etrans, 0, sizeof(spi_slave_transaction_t));
-
-        //spi hardware config
-        init_trans(&bufs[i]._etrans, bufs[i].app_buf.tx_buf, bufs[i].app_buf.rx_buf, PKT_SIZE);
-
-        bufs[i]._etrans.user = (void*)&bufs[i].app_buf; //safe bucket
-
-        //pushing app buf 
-        AppBuffer *pv_app = &bufs[i].app_buf;
-        xQueueSend(to_empty_queue, &pv_app, 0);
-    }
-
-    return ESP_OK;
-}
-
-
-void slave_transmit_task(void *pv) {
-    printf("SLAVE TASK STARTED\n");
-    esp_err_t ret;
-
-    AppBuffer *empty_buf = NULL;         
-    spi_slave_transaction_t *ret_trans = NULL; 
-
-    // PRIME THE PIPELINE: Load BOTH hardware slots immediately at startup
-    for (int i = 0; i < 2; i++) {
-        if (xQueueReceive(empty_queue, &empty_buf, portMAX_DELAY)) {
-            EngineBuffer *engine_buf = (EngineBuffer *)((char *)empty_buf - offsetof(EngineBuffer, app_buf));
-            spi_slave_queue_trans(SPI2_HOST, &engine_buf->_etrans, portMAX_DELAY);
-        }
-    }
-
-    for(;;) {
-     
-        //block until the oldest queued transaction completes
-        ret = spi_slave_get_trans_result(SPI2_HOST, &ret_trans, pdMS_TO_TICKS(1000)); //result goes in ret trans
-
-        if (ret == ESP_ERR_TIMEOUT) continue; 
-        else if (ret != ESP_OK) {
-            mutex_log('E', TAG, "Fatal Hardware SPI Transaction Error!");
-            vTaskDelete(NULL);
-        }
-
-        //extract the clean application token from the finished transaction's bucket
-        AppBuffer *finished_buf = (AppBuffer *)ret_trans->user;
-
-      
-        // This prints out the rx_buf array values up to PKT_SIZE in Hex format
-        ESP_LOG_BUFFER_HEX("SPI_SLAVE_ENGINE", finished_buf->rx_buf, PKT_SIZE);
-
-        //transfer the clean public token over to the application layer / CPU
-        xQueueSend(full_queue, &finished_buf, 0);
-
-        if(xQueueReceive(empty_queue, &empty_buf, portMAX_DELAY)) {
-            EngineBuffer *engine_buf = (EngineBuffer *)((char*)empty_buf - offsetof(EngineBuffer, app_buf));
-            spi_slave_queue_trans(SPI2_HOST, &engine_buf->_etrans, portMAX_DELAY);
-        }
-    }
-}
-</file>
-
-<file path="test_app/main/main.c">
-#include "unity.h"
-
-extern void test_dma_alloc_returns_null_cleanly(void);
-
-
-void app_main(void) {
-    
-    UNITY_BEGIN();
-    RUN_TEST(test_dma_alloc_returns_null_cleanly);
-
-    UNITY_END();
-}
-</file>
-
-<file path="test_app/CMakeLists.txt">
-cmake_minimum_required(VERSION 3.16)
-
-# 1. Map directly to your physical hard drive folders
-set(EXTRA_COMPONENT_DIRS 
-    "${CMAKE_CURRENT_SOURCE_DIR}/../spi_master/main/spi_master_pipeline"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../spi_slave/main/spi_slave_pipeline"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../spi_slave/main/buffering"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../shared/utils"
-)
-
-# 2. Pull in core project definitions natively
-include($ENV{IDF_PATH}/tools/cmake/project.cmake)
-
-project(streamforge_tests)
-</file>
-
-<file path=".gitignore">
-# macOS
-.DS_Store
-.AppleDouble
-.LSOverride
-
-# Directory metadata
-.directory
-
-# Temporary files
-*~
-*.swp
-*.swo
-*.bak
-*.tmp
-
-# Log files
-*.log
-
-# Build artifacts and directories
-**/build/
-build/
-*.o
-*.a
-*.out
-*.exe # For any host-side utilities compiled on Windows
-
-# ESP-IDF specific build outputs
-*.bin
-*.elf
-*.map
-flasher_args.json # Generated in build directory
-sdkconfig.old
-sdkconfig
-
-# ESP-IDF dependencies
-# For older versions or manual component management
-/components/.idf/
-**/components/.idf/
-# For modern ESP-IDF component manager
-managed_components/
-# If ESP-IDF tools are installed/referenced locally to the project
-.espressif/
-
-# CMake generated files
-CMakeCache.txt
-CMakeFiles/
-cmake_install.cmake
-install_manifest.txt
-CTestTestfile.cmake
-
-# Python environment files
-*.pyc
-*.pyo
-*.pyd
-__pycache__/
-*.egg-info/
-dist/
-
-# Virtual environment folders
-venv/
-.venv/
-env/
-
-# Language Servers
-.clangd/
-.ccls-cache/
-compile_commands.json
-
-# Windows specific
-Thumbs.db
-ehthumbs.db
-Desktop.ini
-
-# User-specific configuration files
-*.user
-*.workspace # General workspace files, can be from various tools
-*.suo       # Visual Studio Solution User Options
-*.sln.docstates # Visual Studio
-
-.xml
-.repomixigno
-</file>
-
-<file path="spi_slave/CMakeLists.txt">
-cmake_minimum_required(VERSION 3.16)
-
-
-include($ENV{IDF_PATH}/tools/cmake/project.cmake)
-project(spi_slave)
-</file>
-
-<file path="test_app/main/CMakeLists.txt">
-idf_component_register(
-    SRCS 
-        "main.c"
-        "test_crc.c"
-        "fff_globals.c"
-        "../../spi_master/main/spi_master_pipeline/spi_master.c"
-    INCLUDE_DIRS 
-        "."
-        "../../spi_master/main/spi_master_pipeline"
-        "../../shared/utils"
-    REQUIRES
-        utils
-        unity
-        esp_timer
-        esp_driver_spi
-        esp_rom
-)
-</file>
-
-<file path="test_app/main/test_crc.c">
-#include "unity.h"
-#include "fff.h"
-#include "app_types.h"
-#include "forge_log.h"
-
-#include "freertos/FreeRTOS.h"
-#include "freertos/task.h"
-#include "freertos/queue.h"
-
-
-#include "spi_master.h"
-
-FAKE_VALUE_FUNC(void *, dma_alloc, size_t);
-
-
-void setUp(void) {
-    RESET_FAKE(dma_alloc);
-}
-
-void tearDown(void) {
-    
-}
-
-void test_dma_alloc_returns_null_cleanly(void) {
-    //ARRANGE
-    dma_alloc_fake.return_val = NULL; //should return null
-    
-    
-    uint8_t *tx[1] = {0};
-    uint8_t *rx[1] = {0};
-
-    esp_err_t ret = scale_buf_alloc(tx, rx, 1, 16);
-    TEST_ASSERT_EQUAL_HEX32(ESP_ERR_NO_MEM, ret);
-
-}
-
-void test_wrong_magic_byte_drops(void) {
-    //ARRANGE
-    
-    QueueHandle_t empty_queue = xQueueCreate(2, sizeof(AppBuffer *)); //size of ptrs to bufs
-    QueueHandle_t full_queue = xQueueCreate(2, sizeof(AppBuffer *)); 
-
-    uint8_t rx_data[2] = {0x5A, 0x01};
-    uint8_t *rx = rx_data;
-
-    AppBuffer mock_buf = {.rx_buf = rx};
-
-    
-
-
-    
-}
-/*
-Test 1: Absolute Packet Drop (Invalid Magic Byte)
-
-What it tests: A packet arrives with correct CRC but Byte 0 is missing the 0x5A token
- (simulating a loose connection or bit-shift alignment error).
-
-Expected behavior: The application must instantly discard the block, 
-execute zero business logic, and recycle the exact same pointer back to the empty_queue
-*/
-</file>
-
 <file path="spi_slave/main/buffering/buf_mgr.h">
 #pragma once
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
+#include "app_types.h"
 
 extern QueueHandle_t empty_queue;
 extern QueueHandle_t full_queue;
@@ -1344,73 +1533,9 @@ extern QueueHandle_t full_queue;
 
 
 void buf_setup(void);
+bool process_received_packet(AppBuffer *finished_buf, bool *synced);
 void consumer_task(void* pv);
 void print_stress_results(void);
-</file>
-
-<file path="spi_master/main/main.c">
-#include "driver/spi_master.h"
-#include "driver/spi_slave.h"
-#include "spi_master_pipeline/spi_master.h"
-
-#include "forge_err.h"
-#include "forge_log.h"
-
-#include "freertos/FreeRTOS.h"
-#include "freertos/task.h"
-#include "freertos/semphr.h"
-
-static const char *TAG = "MAIN_MASTER";
-
-void app_main(void) {
-
-    
-    printMutex = xSemaphoreCreateMutex();
-    
-    esp_err_t err;
-
-    CHECK_ERR(err = init_spi_bus(), return);
-    CHECK_ERR(err = init_spi_devs(), return);
-
-    
-    vTaskDelay(pdMS_TO_TICKS(1000));
-    xTaskCreatePinnedToCore(master_transmit_task, "MasterTransmit", 8192, NULL, 5, NULL, 1);
-    
-}
-</file>
-
-<file path="spi_slave/main/CMakeLists.txt">
-idf_component_register(SRCS "main.c"
-                            "spi_slave_pipeline/spi_slave.c"
-                            "../../shared/utils/forge_log.c"
-                            "../../shared/utils/dma_mgr.c"
-                            "buffering/buf_mgr.c"
-                    
-                    INCLUDE_DIRS "."
-                                 "spi_slave_pipeline"
-                                 "../../shared/utils"
-                    REQUIRES driver
-                             esp_timer
-                             esp_rom
-                    )
-</file>
-
-<file path="spi_master/main/CMakeLists.txt">
-idf_component_register(SRCS "main.c"
-                            "spi_master_pipeline/spi_master.c"
-                            "../../shared/utils/forge_log.c"
-                            "../../shared/utils/dma_mgr.c"
-                    
-                    INCLUDE_DIRS "."
-                                 "spi_master_pipeline"
-                                 "../../shared/utils"
-                                 
-                    REQUIRES driver
-                             esp_driver_spi
-                             esp_rom
-                             
-                             
-                    )
 </file>
 
 <file path="spi_slave/main/main.c">
@@ -1460,7 +1585,6 @@ void app_main(void) {
 #include "esp_rom_crc.h"
 
 #include "dma_mgr.h"
-#include "app_types.h"
 #include "forge_err.h"
 #include "forge_log.h"
 #include <string.h>
@@ -1489,87 +1613,88 @@ QueueHandle_t empty_queue = NULL;
 QueueHandle_t full_queue = NULL;
 
 
+bool process_received_packet(AppBuffer *finished_buf, bool *synced) {
+    if(!finished_buf || !finished_buf->rx_buf) return false;
+
+    //magic check
+    if(finished_buf->rx_buf[0] != MAGIC_BYTE) {
+        mutex_log('W', TAG, "Malformed packet detected! Dropping frame.");
+        memset(finished_buf->rx_buf, 0x00, PKT_SIZE);
+        memset(finished_buf->tx_buf, 0x00, PKT_SIZE);
+        pkt_malf++;
+        return false; //dropped
+    }
+
+    //crc check
+
+    uint16_t actual_crc = (finished_buf->rx_buf[PKT_SIZE - 1] << 8) | finished_buf->rx_buf[PKT_SIZE-2];
+    uint16_t exp_crc = esp_rom_crc16_le(0, finished_buf->rx_buf, DATA_SIZE);
+
+    if(exp_crc != actual_crc) {
+        mutex_log('W', TAG, "CRC - Malformed packet detected! Dropping frame.");
+        memset(finished_buf->rx_buf, 0x00, PKT_SIZE);
+        memset(finished_buf->tx_buf, 0x00, PKT_SIZE);
+        pkt_malf++;
+
+        return false;
+
+    }
+
+    //seq check
+    bool valid = true;
+
+    uint8_t received_seq = finished_buf->rx_buf[1];
+    if((*synced) == false) {
+        exp_seq = received_seq;
+        *synced = true; 
+        mutex_log('I', TAG, "First packet caught! Synced sequence marker.");
+    }
+
+    if(received_seq != exp_seq) {
+        if(xSemaphoreTake(printMutex, portMAX_DELAY)) {
+            ESP_LOGW(TAG, "Sequences Malform[DMA]! Expected Seq %d but got %d. Attempting resync...", exp_seq, received_seq);   
+            xSemaphoreGive(printMutex);
+        }
+        
+        exp_seq = received_seq;
+        valid = false;
+        seq_err++;
+    }
+
+    exp_seq++;
+
+    memset(finished_buf->rx_buf, 0x00, PKT_SIZE);
+    memset(finished_buf->tx_buf, 0x00, PKT_SIZE);
+
+    if(valid) pkt_valid++;
+    return true;
+
+}
+
+
 void consumer_task(void *pv) {
     AppBuffer *finished_buf = NULL;
     
-    uint8_t received_seq;
-    
     bool synced = false;
-    bool valid = true;
 
     mutex_log('I', TAG, "Flushing stale buffer tokens on boot...");
-
     mutex_log('I', TAG, "Pipeline flushed. Starting operational sync.");
 
     while(test_dur - esp_timer_get_time() > 0) {
 
-        valid = true;
-        
-
+    
         mutex_log('I', TAG, "Ownership to CPU. Clearing bufs.");
         if(xQueueReceive(full_queue, &finished_buf, pdMS_TO_TICKS(1000))) {
             pkt_rec++;
 
-            received_seq = finished_buf->rx_buf[1];
-
-            //packet validation pass 1
-            if(finished_buf->rx_buf[0] != MAGIC_BYTE) {
-                mutex_log('W', TAG, "Malformed packet detected! Dropping frame.");
-                memset(finished_buf->rx_buf, 0x00, PKT_SIZE);
-                memset(finished_buf->tx_buf, 0x00, PKT_SIZE);
-                pkt_malf++;
-
-                xQueueSend(empty_queue, &finished_buf, 0);
-                continue;
-            }
-
-            //pass 2: crc
-            uint16_t received_crc = (finished_buf->rx_buf[PKT_SIZE - 1] << 8) | finished_buf->rx_buf[PKT_SIZE - 2]; //bitmask for crc
-            uint16_t curr_crc = esp_rom_crc16_le(0, finished_buf->rx_buf, DATA_SIZE);
-
-            if(curr_crc != received_crc) {
-                mutex_log('W', TAG, "CRC Checksum invalid! Corrupted Packet! Dropping frame.");
-                pkt_malf++;
-
-                memset(finished_buf->rx_buf, 0x00, PKT_SIZE);
-                memset(finished_buf->tx_buf, 0x00, PKT_SIZE);
-                xQueueSend(empty_queue, &finished_buf, 0);
-                continue;
-            }
-
-            //pass 3: seq
-
-            if(synced == false) {
-                exp_seq = received_seq;
-                synced = true;
-                mutex_log('I', TAG, "First packet caught! Synced sequence marker.");
-            }
-
-            if(received_seq != exp_seq) {
-                if(xSemaphoreTake(printMutex, portMAX_DELAY)) {
-                    ESP_LOGW(TAG, "Sequences Malform[DMA]! Expected Seq %d but got %d. Attempting resync...", exp_seq, received_seq);   
-                    xSemaphoreGive(printMutex);
-                }
+            process_received_packet(finished_buf, &synced); //processing our packet then we send it over
                 
-                exp_seq = received_seq;
-                valid = false;
-                seq_err++;
-            }
-            
-            exp_seq++;
-            
-            memset(finished_buf->rx_buf, 0x00, PKT_SIZE);
-            memset(finished_buf->tx_buf, 0x00, PKT_SIZE);
+            xQueueSend(empty_queue, &finished_buf, 0); //send it even if it fails so we can continue the pipeline
 
-            mutex_log('E', TAG, "CPU Clearing Complete! Transferring to DMA.");
-            if(valid) pkt_valid++;
-            xQueueSend(empty_queue, &finished_buf, 0);
         } else { 
             mutex_log('E', TAG, "Timeout failed. No new buffer on time to CPU. Continuing pipeline...");
             task_timeout++;
         }
-            
-        
     }
 
     print_stress_results();
