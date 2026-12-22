@@ -1,6 +1,6 @@
 IDF = idf.py
-PORT_MASTER ?= COM5
-PORT_SLAVE ?= COM7
+PORT_MASTER ?= COM7
+PORT_SLAVE ?= COM5
 
 MASTER_DIR = spi_master
 SLAVE_DIR = spi_slave
