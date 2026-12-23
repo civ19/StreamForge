@@ -13,6 +13,10 @@
 			"path": "./spi_slave"
 		},
 		{
+			"name": "Production - Simulation",
+			"path": "./sim"
+		},
+		{
 			"name": "Production - Test",
 			"path": "./test_app"
 		},
