@@ -12,6 +12,7 @@
 static const char* TAG = "MAIN_SLAVE";
 extern size_t start_heap;
 extern size_t runtime_baseline_heap;
+
 void app_main(void) {
 
     printMutex = xSemaphoreCreateMutex();

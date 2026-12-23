@@ -61,8 +61,13 @@ venv/
 .venv/
 env/
 
-# Language Servers
+# IDE / Editor settings
+.vscode/
+**/.vscode/
+.clangd
 .clangd/
+
+# Language Servers
 .ccls-cache/
 compile_commands.json
 
