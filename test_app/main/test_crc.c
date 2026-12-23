@@ -7,16 +7,20 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/queue.h"
+#include "esp_rom_crc.h"
 
 
 #include "spi_master.h"
+#include "spi_slave.h"
 #include "buf_mgr.h"
 
 FAKE_VALUE_FUNC(void *, dma_alloc, size_t);
 
-
+//static uint8_t fake_dma_mempool[256]; //fake memory pool so we dont work with null pointers
 void setUp(void) {
     RESET_FAKE(dma_alloc);
+
+   // dma_alloc_fake.return_val = fake_dma_mempool;
 }
 
 void tearDown(void) {
@@ -36,7 +40,7 @@ void test_dma_alloc_returns_null_cleanly(void) {
 
 }
 
-void test_wrong_magic_byte_drops(void) {
+void test_wrong_magic_byte_gets_dropped(void) {
     //ARRANGE
     
     uint8_t mock_rx_data[PKT_SIZE] = {0};
@@ -63,17 +67,32 @@ void test_wrong_magic_byte_drops(void) {
         TEST_ASSERT_EQUAL(0x00,mock_rx_data[i]);
         TEST_ASSERT_EQUAL(0x00, mock_tx_data[i]);
     }
-
-
     
 }
-/*
-Test 1: Absolute Packet Drop (Invalid Magic Byte)
 
-What it tests: A packet arrives with correct CRC but Byte 0 is missing the 0x5A token
- (simulating a loose connection or bit-shift alignment error).
+void test_wrong_seq_gets_dropped(void) {
+    //ARRANGE 
+    bool mock_sync = false;
+    bool mock_valid = false;
 
-Expected behavior: The application must instantly discard the block, 
-execute zero business logic, and recycle the exact same pointer back to the empty_queue
-*/
+    uint8_t mock_rx[PKT_SIZE] = {0};
+    uint8_t mock_tx[PKT_SIZE] = {0};
+
+    mock_rx[0] = MAGIC_BYTE; /*Ensuring it passes the first magic byte gatekeeper in production*/
+    mock_rx[PKT_SIZE-1] = 
+
+    AppBuffer mock_buf = {
+        .id = 1,
+        .rx_buf = mock_rx,
+        .tx_buf = mock_tx
+    };
+
+    /* starting the processing pipeline */
+    bool result = process_received_packet(&mock_buf, &mock_sync);
+    
+
+    
+
+
+}
 
