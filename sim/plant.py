@@ -2,11 +2,11 @@
 
 class BufferPlant:
 
-    def __init__(self, C=16, N0=8, T_d = 2, d = 1.0):
+    def __init__(self, C=16, N0=8, T_d = 2, d = 1.0, u0 = 0.0):
         self.C = C 
         self.N = float(N0) 
         self.T_d = T_d
-        self.dead_buf = []
+        self.dead_buf = [float(u0)]*T_d #pre filling the buf
         self.d = float(d) 
         self.underruns = 0
         self.overruns = 0
