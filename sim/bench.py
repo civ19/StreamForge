@@ -1,10 +1,13 @@
 from plant import BufferPlant
+from pid import get_proportional
 
-def run(plant, u, ticks):
+def run(plant, r, K_p, ticks):
     #getting the trace for the N
     trace = []
     for k in range(ticks):
-        trace.append(plant.step(u)) #enqeue
+        u = get_proportional(plant, r, K_p)
+        N_k = plant.step(u) #N from u we just got
+        trace.append(N_k) #enqeue
     return trace 
 
 
@@ -19,7 +22,8 @@ if __name__ == "__main__":
     tick = 0
     for K_p in [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 1.0, 1.1, 1.5, 3.0]:
         p = BufferPlant(C=8, N0 =4, T_d = 2, d = 1.0, u0 = 1.0)
-        tr = run(p, u, 20)
-        print(f"run {tick}: {tr}")
+        u = get_proportional(p, 4.0, K_p)
+        tr = run(p, u, 50)
+        print(f"tick {tick}: {tr}")
         tick+=1
 
