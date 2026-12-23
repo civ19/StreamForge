@@ -20,6 +20,9 @@ build: build-master build-slave build-test
 
 clean: clean-master clean-slave clean-test
 
+test-bench:
+	cd sim && python bench.py 
+
 set-targets:
 	$(IDF) -C $(MASTER_DIR) set-target $(MASTER_CHIP)
 	$(IDF) -C $(SLAVE_DIR) set-target $(SLAVE_CHIP)
