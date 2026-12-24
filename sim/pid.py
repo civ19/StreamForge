@@ -22,13 +22,19 @@ class PidController:
     #update integral
     def update(self, N):
         e = self.r - N 
-        self.integral+=e * self.T_s #reimann sum/accumulator
+        integral_next = self.integral + e*self.T_s #reimann sum/accumulator
 
-        #clamping I_max
-        if(self.integral > self.I_max):
-            self.integral = self.I_max
-        elif(self.integral < 0.0):
-            self.integral = 0.0
+        u_k = self.K_p*e + self.K_i*integral_next #u_k
+
+        #anti integral windup
+        saturatedHigh = u_k > self.u_max and e > 0.0 #e>0 and u_k at max => windup 
+        saturatedLow = u_k < 0.0 and e < 0.0 #neg e plus lower clamped u_raw =>wind down
+
+
+        #only integrate if were not saturating
+        if not (saturatedHigh or saturatedLow):
+            self.integral = max(0.0, min(integral_next, self.I_max)) #clamping integral next
+
 
         #u[k] = K_p(r - N[k]) + K_i(r-N[k]) or K_pe + K_i (integral)e dt
         u = self.K_p*e + self.K_i * self.integral
