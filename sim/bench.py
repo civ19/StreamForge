@@ -1,39 +1,38 @@
 from plant import BufferPlant
 from pid import PidController
-
 import matplotlib.pyplot as plt
+from matplotlib.ticker import MultipleLocator
 
 
 def run_closed(p, ctrl, ticks):
     trace = []
-
     for k in range(ticks):
-        e = ctrl.r - p.N 
-        u = ctrl.update(p.N) #getting the integrated term
+        e = ctrl.r - p.N
+        u = ctrl.update(p.N)
         N_k = p.step(u)
-        trace.append((k, round(N_k, 3), round(e,3), round(u,3), round(ctrl.integral,2))) #record trace 
+        trace.append((k, round(N_k, 3), round(e, 3), round(u, 3), round(ctrl.integral, 2)))
     return trace
 
 
-
-if __name__ == "__main__":
-    
+def test_ki_sweep():
     fig, ax = plt.subplots(figsize=(10, 4))
-    traces = {}  #saving every run
+    traces = {}
+
     for K_i in [0.0, 0.02, 0.05, 0.1, 0.2]:
         p = BufferPlant(C=8, N0=4, T_d=2, d=1.0, u0=1.0)
         ctrl = PidController(r=4.0, K_p=0.3, K_i=K_i, u_max=4.0)
         traces[K_i] = run_closed(p, ctrl, 100)
-        
         ax.plot([t[1] for t in traces[K_i]], label=f"Ki={K_i}")
 
     ax.axhline(4.0, color="k", ls="--", lw=0.8, label="setpoint")
     ax.axhline(0.667, color="gray", ls=":", lw=0.8, label="N_ss (P only)")
+    ax.xaxis.set_major_locator(MultipleLocator(10))  # Tick marks every 10 ticks
     ax.set_xlabel("tick"); ax.set_ylabel("N")
+    ax.set_title("PI Gain Sweep (Kp = 0.3, d = 1.0)")
     ax.legend(); ax.grid(alpha=0.3)
     plt.tight_layout(); plt.savefig("sweep_ki.png", dpi=120)
 
-    #picking what k_i we want to see on intenrals.png
+    # Inspect internals for a specific Ki
     target_ki = 0.05
     tr = traces[target_ki]
 
@@ -45,5 +44,43 @@ if __name__ == "__main__":
     a2.set_ylabel("u")
     a3.plot(k, [t[4] for t in tr])
     a3.set_ylabel("integral"); a3.set_xlabel("tick")
+    a3.xaxis.set_major_locator(MultipleLocator(10))
     for a in (a1, a2, a3): a.grid(alpha=0.3)
     plt.tight_layout(); plt.savefig("internals.png", dpi=120)
+
+
+def test_windup():
+    # Naive baseline without anti-windup to contrast against PidController
+    class UnclampedPI(PidController):
+        def update(self, N):
+            e = self.r - N
+            self.integral += e * self.T_s
+            u = self.K_p * e + self.K_i * self.integral
+            return max(0.0, min(self.u_max, u))
+
+    traces = {}
+    for label, cls in [("No Anti-Windup", UnclampedPI), ("With Anti-Windup", PidController)]:
+        p = BufferPlant(C=8, N0=4, T_d=2, d=5.0, u0=1.0)
+        ctrl = cls(r=4.0, K_p=0.3, K_i=0.05, u_max=4.0)
+
+        tr_overload = run_closed(p, ctrl, 60)  # d = 5.0 > u_max -> drains to 0
+        p.d = 1.0                              # release overload
+        tr_recovery = run_closed(p, ctrl, 80)  # watch recovery overshoot
+        traces[label] = tr_overload + tr_recovery
+
+    fig, ax = plt.subplots(figsize=(10, 4))
+    for label, tr in traces.items():
+        ax.plot([t[1] for t in tr], label=label)
+
+    ax.axvline(60, color="red", ls="--", lw=1.0, label="Load released (d: 5.0 -> 1.0)")
+    ax.axhline(4.0, color="k", ls="--", lw=0.8, label="Setpoint")
+    ax.xaxis.set_major_locator(MultipleLocator(10))
+    ax.set_xlabel("tick"); ax.set_ylabel("N")
+    ax.set_title("Overload Recovery Test (d = 5.0 -> 1.0 at tick 60)")
+    ax.legend(); ax.grid(alpha=0.3)
+    plt.tight_layout(); plt.savefig("windup_test.png", dpi=120)
+
+
+if __name__ == "__main__":
+    test_ki_sweep()
+    test_windup()
