@@ -2,6 +2,38 @@
 
 #u[k] = K_p(r - N[k]) or K_p*e[k]
 
+
+#u[k] = u[k-1] + delta_u
+class VelocityPidController:
+
+    def __init__(self, r, K_p, K_i, u_prev =0.0, T_s=1.0, u_max = 4.0):
+        self.r = float(r)
+        self.K_p = float(K_p)
+        self.Ki_ts = float(K_i) * float(T_s)
+        self.e_prev = 0.0
+        self.u_prev = float(u_prev)
+        self.u_max = float(u_max)
+
+    def update(self, N):
+        e_k = self.r - N
+
+        delta_u = self.K_p * (e_k-self.e_prev) + self.Ki_ts * e_k
+        u_k = self.u_prev + delta_u
+
+        #clamping u_k so that u_prev is clamped too
+        if u_k > self.u_max:
+            u_k = self.u_max
+        elif u_k < 0.0:
+            u_k = 0.0
+
+        #fixing prevs
+        self.u_prev = u_k
+        self.e_prev = e_k
+
+        return u_k
+    
+        
+
 class PidController:
 
     def __init__(self, r, K_p, K_i, T_s = 1.0, u_max = 4.0, I_max = None):
@@ -46,4 +78,5 @@ class PidController:
             u = self.u_max
 
         return u
-    
+
+
