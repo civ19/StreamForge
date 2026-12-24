@@ -11,7 +11,7 @@ MASTER_CHIP = esp32
 SLAVE_CHIP = esp32s3
 
 .PHONY: mon-slave mon-master mon-test flash-master flash-slave flash-test build-master build-slave build-test build clean-master clean-slave clean-test clean
-
+.PHONY: sweep-ki internals test-bench
 
 #overarching targets involving both master and slave
 all: build
@@ -20,6 +20,12 @@ build: build-master build-slave build-test
 
 clean: clean-master clean-slave clean-test
 
+sweep-ki:
+	start sim\sweep_ki.png
+
+internals:
+	start sim\internals.png
+	
 test-bench:
 	cd sim && python bench.py 
 
