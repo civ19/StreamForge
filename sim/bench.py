@@ -2,6 +2,7 @@ from plant import BufferPlant
 from pid import PidController
 from pid import get_proportional
 
+import matplotlib.pyplot as plt
 
 def run(plant, r, K_p, ticks):
     #getting the trace for the N
@@ -40,11 +41,13 @@ if __name__ == "__main__":
         print(f"K_p = {K_p:.2f}, tick {tick}: {tr}\n")
         tick+=1
 '''
+    fig, ax = plt.subplots(figsize=(10, 4))
 
     for K_i in [0.0, 0.02, 0.05, 0.1, 0.2]:
         p = BufferPlant(C=8, N0 =4, T_d = 2, d = 1.0, u0=1.0)
-        ctrl = PidController(r=4.0, K_p = 0.5, K_i=K_i)
+        ctrl = PidController(r=4.0, K_p = 0.3, K_i=K_i)
         tr = run_closed(p, ctrl, 100)
+        
         print(f"K_p = {ctrl.K_p}, K_i = {K_i}, tick {tick}: {tr}\n")
         tick+=1
 
