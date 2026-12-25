@@ -12,7 +12,11 @@ def run_closed(p, ctrl, ticks):
         e = ctrl.r - p.N
         u = ctrl.update(p.N)
         N_k = p.step(u)
-        attr = getattr(ctrl, "integral", ctrl, "u_prev", 0.0) #handling vel vs pos ctrl
+    
+        #handling vel vs pos ctrl
+        attr = getattr(ctrl, "integral", None)
+        if attr is None:
+            attr = getattr(ctrl, "u_prev", 0.0)
         trace.append((k, round(N_k, 3), round(e, 3), round(u, 3), round(attr, 2)))
     return trace
 
@@ -91,7 +95,9 @@ def test_velocity_sweep():
 
     for K_i in [0.0, 0.02, 0.05, 0.1, 0.2]:
         p = BufferPlant(C=8, N0=4, T_d=2, d=1.0, u0=1.0)
-        v_ctrl = VelocityPidController(r=4.0, K_p=0.3, K_i=K_i, T_s=1.0, u_prev=1.0, u_max = 4.0)
+        r = 4.0
+        e0 = r - p.N 
+        v_ctrl = VelocityPidController(r=r, K_p=0.3, K_i=K_i, T_s=1.0, u_prev=0.0, e_prev=e0, u_max = 4.0)
         traces[K_i] = run_closed(p, v_ctrl, 100)
         ax.plot([t[1] for t in traces[K_i]], label=f"Ki={K_i}")
 

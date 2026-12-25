@@ -6,11 +6,11 @@
 #u[k] = u[k-1] + delta_u
 class VelocityPidController:
 
-    def __init__(self, r, K_p, K_i, u_prev =0.0, T_s=1.0, u_max = 4.0):
+    def __init__(self, r, K_p, K_i, u_prev =0.0, T_s=1.0, u_max = 4.0, e_prev = 0.0):
         self.r = float(r)
         self.K_p = float(K_p)
         self.Ki_ts = float(K_i) * float(T_s)
-        self.e_prev = 0.0
+        self.e_prev = float(e_prev)
         self.u_prev = float(u_prev)
         self.u_max = float(u_max)
 
