@@ -1,5 +1,7 @@
 from plant import BufferPlant
 from pid import PidController
+from pid import VelocityPidController
+
 import matplotlib.pyplot as plt
 from matplotlib.ticker import MultipleLocator
 
@@ -10,7 +12,8 @@ def run_closed(p, ctrl, ticks):
         e = ctrl.r - p.N
         u = ctrl.update(p.N)
         N_k = p.step(u)
-        trace.append((k, round(N_k, 3), round(e, 3), round(u, 3), round(ctrl.integral, 2)))
+        attr = getattr(ctrl, "integral", ctrl, "u_prev", 0.0) #handling vel vs pos ctrl
+        trace.append((k, round(N_k, 3), round(e, 3), round(u, 3), round(attr, 2)))
     return trace
 
 
@@ -80,7 +83,30 @@ def test_windup():
     ax.legend(); ax.grid(alpha=0.3)
     plt.tight_layout(); plt.savefig("windup_test.png", dpi=120)
 
+def test_velocity_sweep():
+    #testing velocity controller
+    fig, ax = plt.subplots(figsize=(10,4))
+    
+    traces = {}
+
+    for K_i in [0.0, 0.02, 0.05, 0.1, 0.2]:
+        p = BufferPlant(C=8, N0=4, T_d=2, d=1.0, u0=1.0)
+        v_ctrl = VelocityPidController(r=4.0, K_p=0.3, K_i=K_i, T_s=1.0, u_prev=1.0, u_max = 4.0)
+        traces[K_i] = run_closed(p, v_ctrl, 100)
+        ax.plot([t[1] for t in traces[K_i]], label=f"Ki={K_i}")
+
+    ax.axhline(4.0, color="k", ls="--", lw=0.8, label="setpoint")
+    ax.xaxis.set_major_locator(MultipleLocator(10))
+    ax.set_xlabel("tick")
+    ax.set_ylabel("N")
+    ax.set_title("Velocity PI Gain Sweep (Kp = 0.3, d = 1.0)")
+    ax.legend()
+    ax.grid(alpha=0.3)
+    plt.tight_layout()
+    plt.savefig("velocity_sweep.png", dpi=120)
+
+
 
 if __name__ == "__main__":
     test_ki_sweep()
-    test_windup()
+    test_velocity_sweep()
