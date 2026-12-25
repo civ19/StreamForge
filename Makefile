@@ -5,7 +5,7 @@ PORT_SLAVE ?= COM5
 MASTER_DIR = spi_master
 SLAVE_DIR = spi_slave
 TEST_DIR = test_app
-TEST_TARGET ?= $(PORT_MASTER)
+TEST_TARGET ?= $(PORT_SLAVE)
 
 MASTER_CHIP = esp32
 SLAVE_CHIP = esp32s3

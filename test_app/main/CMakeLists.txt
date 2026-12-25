@@ -3,14 +3,16 @@ idf_component_register(
         "main.c"
         "test_crc.c"
         "fff_globals.c"
-        "../../spi_master/main/spi_master_pipeline/spi_master.c"
+        "test_pid.c"
+        "../../spi_slave/main/spi_slave_pipeline/spi_slave.c"
         "../../spi_slave/main/buffering/buf_mgr.c"
+        "../../shared/pid/pid.c"
     INCLUDE_DIRS 
         "."
-        "../../spi_master/main/spi_master_pipeline"
         "../../spi_slave/main/spi_slave_pipeline"
         "../../spi_slave/main/buffering"
         "../../shared/utils"
+        "../../shared/pid"
     REQUIRES
         utils
         unity

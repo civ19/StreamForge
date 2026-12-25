@@ -99,10 +99,11 @@ esp_err_t scale_buf_alloc(uint8_t **tx_buf, uint8_t** rx_buf, size_t n_bufs, siz
     return ESP_OK;
 }
 
-static EngineBuffer bufs[2];
+static EngineBuffer bufs[POOL_SIZE];
 
 esp_err_t init_slave_engine_bufs(QueueHandle_t to_empty_queue) {
-    for(int i = 0; i<2; i++) {
+    //allocating and initializing POOL_SIZE bufs then sending POOL_SIZE bufs to empty queue to start the pipeline
+    for(int i = 0; i<POOL_SIZE; i++) {
         //allocate dma buffers
         bufs[i].app_buf.rx_buf = dma_alloc(PKT_SIZE);
         bufs[i].app_buf.tx_buf = dma_alloc(PKT_SIZE);

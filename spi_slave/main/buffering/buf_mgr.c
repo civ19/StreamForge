@@ -15,16 +15,13 @@
 #include <assert.h>
 #include <inttypes.h>
 #include "spi_slave.h"
+#include <stddef.h>
 
 
 
 static const char* TAG = "BUFFERING";
 
-static int64_t pkt_rec = 0;
-static int64_t pkt_valid = 0;
-static int64_t seq_err = 0;
-static int64_t pkt_malf = 0;
-static int64_t task_timeout = 0;
+static pipeline_stats_t p_stats;
 
 size_t start_heap = 0;
 size_t runtime_baseline_heap = 0;
@@ -36,6 +33,16 @@ static const int64_t test_dur = 30000000;
 QueueHandle_t empty_queue = NULL;
 QueueHandle_t full_queue = NULL;
 
+void get_pipeline_stats(pipeline_stats_t *out) {
+    assert(out != NULL);
+
+    *out = p_stats; //snapshot, making the out point to p stats 
+}
+
+void reset_pipeline_status(void) {
+    memset(&p_stats, 0x00, sizeof(p_stats));
+    exp_seq = 1;
+}
 
 bool process_received_packet(AppBuffer *finished_buf, bool *synced) {
     if(!finished_buf || !finished_buf->rx_buf) return false;
@@ -45,7 +52,7 @@ bool process_received_packet(AppBuffer *finished_buf, bool *synced) {
         mutex_log('W', TAG, "Malformed packet detected! Dropping frame.");
         memset(finished_buf->rx_buf, 0x00, PKT_SIZE);
         memset(finished_buf->tx_buf, 0x00, PKT_SIZE);
-        pkt_malf++;
+        p_stats.magic_malf++;
         return false; //dropped
     }
 
@@ -58,7 +65,7 @@ bool process_received_packet(AppBuffer *finished_buf, bool *synced) {
         mutex_log('W', TAG, "CRC - Malformed packet detected! Dropping frame.");
         memset(finished_buf->rx_buf, 0x00, PKT_SIZE);
         memset(finished_buf->tx_buf, 0x00, PKT_SIZE);
-        pkt_malf++;
+        p_stats.crc_malf++;
 
         return false;
 
@@ -82,7 +89,7 @@ bool process_received_packet(AppBuffer *finished_buf, bool *synced) {
         
         exp_seq = received_seq;
         valid = false;
-        seq_err++;
+        p_stats.seq_err++;
     }
 
     exp_seq++;
@@ -90,7 +97,7 @@ bool process_received_packet(AppBuffer *finished_buf, bool *synced) {
     memset(finished_buf->rx_buf, 0x00, PKT_SIZE);
     memset(finished_buf->tx_buf, 0x00, PKT_SIZE);
 
-    if(valid) pkt_valid++;
+    if(valid) p_stats.valid++;
     return true;
 
 }
@@ -109,7 +116,7 @@ void consumer_task(void *pv) {
     
         mutex_log('I', TAG, "Ownership to CPU. Clearing bufs.");
         if(xQueueReceive(full_queue, &finished_buf, pdMS_TO_TICKS(1000))) {
-            pkt_rec++;
+            p_stats.rec++;
 
             process_received_packet(finished_buf, &synced); //processing our packet then we send it over
                 
@@ -117,7 +124,7 @@ void consumer_task(void *pv) {
 
         } else { 
             mutex_log('E', TAG, "Timeout failed. No new buffer on time to CPU. Continuing pipeline...");
-            task_timeout++;
+            p_stats.pkt_timeout++;
         }
     }
 
@@ -132,11 +139,11 @@ void print_stress_results(void) {
     size_t end_heap = heap_caps_get_free_size(MALLOC_CAP_DMA); //size in kb
 
 
-    printf("Recieved packets: %" PRId64 "\n", pkt_rec);
-    printf("Valid packets: %" PRId64 "\n", pkt_valid);
-    printf("Sequence break packets: %" PRId64 "\n", seq_err);
-    printf("Malformed packets: %" PRId64 "\n", pkt_malf);
-    printf("Task timeouts: %" PRId64 "\n\n", task_timeout);
+    printf("Recieved packets: %" PRId64 "\n", p_stats.rec);
+    printf("Valid packets: %" PRId64 "\n", p_stats.valid);
+    printf("Sequence break packets: %" PRId64 "\n", p_stats.seq_err);
+    printf("Malformed packets: %" PRId64 "\n", (p_stats.crc_malf + p_stats.magic_malf));
+    printf("Task timeouts: %" PRId64 "\n\n", p_stats.pkt_timeout);
 
     printf("--- StreamForge Memory Analytics ---\n");
     printf("Fixed Infrastructure Cost:  %zu bytes\n", (start_heap - runtime_baseline_heap));
@@ -149,10 +156,12 @@ void print_stress_results(void) {
 void buf_setup(void) {
     start_heap = heap_caps_get_free_size(MALLOC_CAP_DMA);
 
-    empty_queue = xQueueCreate(2, sizeof(AppBuffer *)); //size of ptrs to bufs
-    full_queue = xQueueCreate(2, sizeof(AppBuffer *)); 
+    empty_queue = xQueueCreate(POOL_SIZE, sizeof(AppBuffer *)); //size of ptrs to bufs
+    full_queue = xQueueCreate(POOL_SIZE, sizeof(AppBuffer *)); 
     
     init_slave_engine_bufs(empty_queue);
+
+
 
 
 }
