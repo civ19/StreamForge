@@ -141,3 +141,4 @@ def test_velocity_sweep():
 if __name__ == "__main__":
     test_ki_sweep()
     test_velocity_sweep()
+    dump_trace()
