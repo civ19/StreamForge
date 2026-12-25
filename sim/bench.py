@@ -1,28 +1,86 @@
 from plant import BufferPlant
-from pid import get_proportional
+from pid import PidController
+import matplotlib.pyplot as plt
+from matplotlib.ticker import MultipleLocator
 
-def run(plant, r, K_p, ticks):
-    #getting the trace for the N
+
+def run_closed(p, ctrl, ticks):
     trace = []
     for k in range(ticks):
-        u = get_proportional(plant, r, K_p)
-        N_k = plant.step(u) #N from u we just got
-        trace.append(round(N_k, 3)) #enqeue
-    return trace 
+        e = ctrl.r - p.N
+        u = ctrl.update(p.N)
+        N_k = p.step(u)
+        trace.append((k, round(N_k, 3), round(e, 3), round(u, 3), round(ctrl.integral, 2)))
+    return trace
+
+
+def test_ki_sweep():
+    fig, ax = plt.subplots(figsize=(10, 4))
+    traces = {}
+
+    for K_i in [0.0, 0.02, 0.05, 0.1, 0.2]:
+        p = BufferPlant(C=8, N0=4, T_d=2, d=1.0, u0=1.0)
+        ctrl = PidController(r=4.0, K_p=0.3, K_i=K_i, u_max=4.0)
+        traces[K_i] = run_closed(p, ctrl, 100)
+        ax.plot([t[1] for t in traces[K_i]], label=f"Ki={K_i}")
+
+    ax.axhline(4.0, color="k", ls="--", lw=0.8, label="setpoint")
+    ax.axhline(0.667, color="gray", ls=":", lw=0.8, label="N_ss (P only)")
+    ax.xaxis.set_major_locator(MultipleLocator(10))  # Tick marks every 10 ticks
+    ax.set_xlabel("tick"); ax.set_ylabel("N")
+    ax.set_title("PI Gain Sweep (Kp = 0.3, d = 1.0)")
+    ax.legend(); ax.grid(alpha=0.3)
+    plt.tight_layout(); plt.savefig("sweep_ki.png", dpi=120)
+
+    # Inspect internals for a specific Ki
+    target_ki = 0.05
+    tr = traces[target_ki]
+
+    fig, (a1, a2, a3) = plt.subplots(3, 1, sharex=True, figsize=(10, 7))
+    k = [t[0] for t in tr]
+    a1.plot(k, [t[1] for t in tr]); a1.axhline(4.0, color="k", ls="--", lw=0.8)
+    a1.set_ylabel("N"); a1.set_title(f"Internals for Ki = {target_ki}")
+    a2.plot(k, [t[3] for t in tr]); a2.axhline(1.0, color="k", ls="--", lw=0.8)
+    a2.set_ylabel("u")
+    a3.plot(k, [t[4] for t in tr])
+    a3.set_ylabel("integral"); a3.set_xlabel("tick")
+    a3.xaxis.set_major_locator(MultipleLocator(10))
+    for a in (a1, a2, a3): a.grid(alpha=0.3)
+    plt.tight_layout(); plt.savefig("internals.png", dpi=120)
+
+
+def test_windup():
+    # Naive baseline without anti-windup to contrast against PidController
+    class UnclampedPI(PidController):
+        def update(self, N):
+            e = self.r - N
+            self.integral += e * self.T_s
+            u = self.K_p * e + self.K_i * self.integral
+            return max(0.0, min(self.u_max, u))
+
+    traces = {}
+    for label, cls in [("No Anti-Windup", UnclampedPI), ("With Anti-Windup", PidController)]:
+        p = BufferPlant(C=8, N0=4, T_d=2, d=5.0, u0=1.0)
+        ctrl = cls(r=4.0, K_p=0.3, K_i=0.05, u_max=4.0)
+
+        tr_overload = run_closed(p, ctrl, 60)  # d = 5.0 > u_max -> drains to 0
+        p.d = 1.0                              # release overload
+        tr_recovery = run_closed(p, ctrl, 80)  # watch recovery overshoot
+        traces[label] = tr_overload + tr_recovery
+
+    fig, ax = plt.subplots(figsize=(10, 4))
+    for label, tr in traces.items():
+        ax.plot([t[1] for t in tr], label=label)
+
+    ax.axvline(60, color="red", ls="--", lw=1.0, label="Load released (d: 5.0 -> 1.0)")
+    ax.axhline(4.0, color="k", ls="--", lw=0.8, label="Setpoint")
+    ax.xaxis.set_major_locator(MultipleLocator(10))
+    ax.set_xlabel("tick"); ax.set_ylabel("N")
+    ax.set_title("Overload Recovery Test (d = 5.0 -> 1.0 at tick 60)")
+    ax.legend(); ax.grid(alpha=0.3)
+    plt.tight_layout(); plt.savefig("windup_test.png", dpi=120)
 
 
 if __name__ == "__main__":
-    #for label, u in [("up:", 2.0), ("flat:", 1.0), ("down:", 0.5)]:
-       # p = BufferPlant(C=8, N0=4, T_d = 2, d = 1.0, u0 = 1.0) #new bufferplant everytime. to avoid leftover values
-        #tr = run(p, u, 20) #trace if the N values
-       # print(label, tr)
-        #print(" overruns", p.overruns, "underruns", p.underruns)
-
-    #K_max is pi/2T_d so... pick something below it. were doing T_d = 2 as usual so its 0.785 approx
-    tick = 0
-    for K_p in [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 1.0, 1.1, 1.5, 3.0]:
-        p = BufferPlant(C=8, N0 =4, T_d = 2, d = 1.0, u0 = 1.0)
-        tr = run(p, 4.0, K_p, 50)
-        print(f"K_p = {K_p:.2f}, tick {tick}: {tr}\n")
-        tick+=1
-
+    test_ki_sweep()
+    test_windup()
