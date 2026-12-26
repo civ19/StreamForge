@@ -8,8 +8,8 @@
 extern QueueHandle_t empty_queue;
 extern QueueHandle_t full_queue;
 
-#define PKT_SIZE 16 //16 bytes
-#define t_n 2
+extern volatile uint8_t pace_ms_seen;
+extern volatile uint32_t s_pkt_cnt;
 
 typedef struct {
     uint64_t rec, valid, seq_err, pkt_timeout, crc_malf, magic_malf;
@@ -24,10 +24,10 @@ typedef enum {
     PKT_TIMEOUT,
 } pkt_result_t;
 
-void buf_setup(void);
+void get_pipeline_stats(pipeline_stats_t *out);
+uint32_t get_occupancy(void);
 pkt_result_t process_received_packet(AppBuffer *finished_buf, bool *synced);
 void consumer_task(void* pv);
-
-void get_pipeline_stats(pipeline_stats_t *out);
+void buf_setup(void);
 void reset_pipeline_stats(void);
 void print_stress_results(void);

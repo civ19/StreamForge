@@ -17,6 +17,8 @@
 #define SCLK GPIO_NUM_18
 #define CS   GPIO_NUM_5
 
+#define PKT_PACE_IDX 2 //pkt to store the idx pace so sklave can see it
+
 static const char *TAG = "SPI_MASTER";
 
 spi_device_handle_t master_handle; 
@@ -101,6 +103,7 @@ esp_err_t scale_buf_alloc(uint8_t** tx_buf, uint8_t** rx_buf, size_t n_bufs, siz
 
 void master_transmit_task(void *pv) { 
 
+    static uint32_t pace_ms = 500; //current T_s
     size_t packet_size = 16; //16 for 16 bytes
     size_t t_n = 1; //number of transactions
     esp_err_t ret;
@@ -109,6 +112,7 @@ void master_transmit_task(void *pv) {
     spi_transaction_t *trans_addr[t_n];
 
     uint8_t tx_data[packet_size];
+
     uint8_t *tx_buf[t_n]; //ptrs to the buffers were gonna allocate later
     uint8_t *rx_buf[t_n];
     static uint8_t val = 0;
@@ -130,13 +134,13 @@ void master_transmit_task(void *pv) {
 
     for(;;) {
 
-        //generating tx data arr values
-        for(int n = 1; n<packet_size - 2; n++) tx_data[n] = (uint8_t)val;
-        
+        //generating tx data arr values. 1-13 for data, 13-15 for crc
+        for(int n = 1; n<DATA_SIZE; n++) tx_data[n] = (uint8_t)val;
         i++;
         val++; //seq 
         
-
+        //echo pace to slave
+        tx_data[PKT_PACE_IDX] = (uint8_t)pace_ms; 
         uint16_t crc_val = esp_rom_crc16_le(0, tx_data, PKT_SIZE - 2);
 
         tx_data[PKT_SIZE - 2] = (uint8_t)(crc_val & 0xFF); //low byte
@@ -166,7 +170,7 @@ void master_transmit_task(void *pv) {
             memset(rx_buf[i], 0x00, packet_size);
         }
         
-        vTaskDelay(pdMS_TO_TICKS(500));
+        vTaskDelay(pdMS_TO_TICKS(pace_ms)); //actuator
     }
 
     for(int i = 0; i<t_n; i++) { //freeing

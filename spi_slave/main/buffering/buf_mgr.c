@@ -22,6 +22,8 @@
 static const char* TAG = "BUFFERING";
 
 static pipeline_stats_t p_stats;
+volatile uint8_t  pace_ms_seen = 0;
+volatile uint32_t s_pkt_count = 0;
 
 size_t start_heap = 0;
 size_t runtime_baseline_heap = 0;
@@ -42,6 +44,11 @@ void get_pipeline_stats(pipeline_stats_t *out) {
 void reset_pipeline_status(void) {
     memset(&p_stats, 0x00, sizeof(p_stats));
     exp_seq = 1;
+}
+
+uint32_t get_occupancy(void) {
+    uint32_t occ = (uint32_t)(POOL_SIZE - uxQueueMessagesWaiting(empty_queue));
+    return occ;
 }
 
 pkt_result_t process_received_packet(AppBuffer *finished_buf, bool *synced) {

@@ -163,7 +163,10 @@ void slave_transmit_task(void *pv) {
 
       
         // This prints out the rx_buf array values up to PKT_SIZE in Hex format
-        ESP_LOG_BUFFER_HEX("SPI_SLAVE_ENGINE", finished_buf->rx_buf, PKT_SIZE);
+       // ESP_LOG_BUFFER_HEX("SPI_SLAVE_ENGINE", finished_buf->rx_buf, PKT_SIZE);
+
+        pace_ms_seen = finished_buf->rx_buf[PKT_PACE_IDX];
+        s_pkt_cnt++;
 
         //transfer the clean public token over to the application layer / CPU
         xQueueSend(full_queue, &finished_buf, 0);
