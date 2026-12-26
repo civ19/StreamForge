@@ -48,7 +48,7 @@ esp_err_t init_slave_bus(void) {
 
     spi_slave_interface_config_t slave_cfg = {};
     slave_cfg.mode = 0;
-    slave_cfg.queue_size = 1;
+    slave_cfg.queue_size = POOL_SIZE;
     slave_cfg.spics_io_num = CS;
 
     CHECK_ERR(ret = spi_slave_initialize(SPI2_HOST, &slave_bus_conf, &slave_cfg, SPI_DMA_CH_AUTO), return ret);
@@ -165,7 +165,7 @@ void slave_transmit_task(void *pv) {
         // This prints out the rx_buf array values up to PKT_SIZE in Hex format
        // ESP_LOG_BUFFER_HEX("SPI_SLAVE_ENGINE", finished_buf->rx_buf, PKT_SIZE);
 
-        pace_ms_seen = finished_buf->rx_buf[PKT_PACE_IDX];
+        s_pace_seen = finished_buf->rx_buf[PKT_PACE_IDX];
         s_pkt_cnt++;
 
         //transfer the clean public token over to the application layer / CPU

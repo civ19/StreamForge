@@ -1,5 +1,4 @@
 #include "pid_task.h"
-#include "pid.h"
 #include "buf_mgr.h"
 
 #include "freertos/FreeRTOS.h"
@@ -26,14 +25,14 @@ void pid_recon_task(void *pv) {
         uint32_t N_k = get_pipeline_occupancy(); 
         uint32_t total_pkts = s_pkt_cnt;
         uint8_t curr_pace = s_pace_seen; //current pace
+        
 
         uint32_t delta_pkts = total_pkts - last_pkts;
         last_pkts = total_pkts; //updating last
 
-        int64_t time_elp_ms = esp_timer_get_time()/1000; //time elapsed in ms
 
         printf("%" PRId64 ",%lu,%u,%lu\n",
-               esp_timer_get_time() / 1000,
+               esp_timer_get_time() / 1000, //time elapsed in ms
                (unsigned long)N_k,
                (unsigned)curr_pace,
                (unsigned long)delta_pkts);

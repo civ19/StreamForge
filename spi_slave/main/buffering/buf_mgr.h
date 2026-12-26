@@ -8,7 +8,7 @@
 extern QueueHandle_t empty_queue;
 extern QueueHandle_t full_queue;
 
-extern volatile uint8_t pace_ms_seen;
+extern volatile uint8_t s_pace_seen;
 extern volatile uint32_t s_pkt_cnt;
 
 typedef struct {
@@ -25,9 +25,10 @@ typedef enum {
 } pkt_result_t;
 
 void get_pipeline_stats(pipeline_stats_t *out);
-uint32_t get_occupancy(void);
+void reset_pipeline_stats(void);
+uint32_t get_pipeline_occupancy(void);
+
 pkt_result_t process_received_packet(AppBuffer *finished_buf, bool *synced);
 void consumer_task(void* pv);
 void buf_setup(void);
-void reset_pipeline_stats(void);
 void print_stress_results(void);

@@ -105,7 +105,6 @@ void master_transmit_task(void *pv) {
 
     static uint32_t pace_ms = 500; //current T_s
     size_t packet_size = 16; //16 for 16 bytes
-    size_t t_n = 1; //number of transactions
     esp_err_t ret;
 
     spi_transaction_t _trans[t_n]; //arr of transactions
