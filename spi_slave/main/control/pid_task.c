@@ -1,5 +1,6 @@
 #include "pid_task.h"
 #include "buf_mgr.h"
+#include "app_types.h"
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -14,6 +15,7 @@ void pid_task(void *pv) {
 }
 
 void pid_recon_task(void *pv) {
+    pipeline_ctx_t *ctx = (pipeline_ctx_t *)pv;
 
     TickType_t last = xTaskGetTickCount();
     uint32_t pkts_prev = 0;
@@ -23,8 +25,8 @@ void pid_recon_task(void *pv) {
     for(;;) {
         //find last packets
         uint32_t N_k = get_pipeline_occupancy(); 
-        uint32_t pkts_total = s_pkt_cnt;
-        uint8_t curr_pace = s_pace_seen; //current pace
+        uint32_t pkts_total = ctx->pkts_total;
+        uint8_t curr_pace = ctx->pace_seen; //current pace
         
 
         uint32_t delta_pkts = pkts_total - pkts_prev;
