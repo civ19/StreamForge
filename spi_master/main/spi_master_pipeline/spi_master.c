@@ -147,7 +147,7 @@ void master_transmit_task(void *pv) {
         if(pace_ms != 20 && (esp_timer_get_time() - t_loop_start) > 3000000) { //only run 20 ms after
             pace_ms = 20;
         }
-        tx_data[PKT_PACE_IDX] = (uint8_t)pace_ms; 
+        tx_data[PKT_PACE_IDX] = (uint8_t)pace_ms;  //store pace
 
         uint16_t crc_val = esp_rom_crc16_le(0, tx_data, PKT_SIZE - 2);
 
