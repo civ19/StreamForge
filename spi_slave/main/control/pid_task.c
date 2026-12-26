@@ -1,6 +1,46 @@
 #include "pid_task.h"
 #include "pid.h"
+#include "buf_mgr.h"
+
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "esp_timer.h"
+#include <stdio.h>
+#include <inttypes.h>
+
+#define TS_MS 2
 
 void pid_task(void *pv) {
     
+}
+
+void pid_recon_task(void *pv) {
+
+    TickType_t last = xTaskGetTickCount();
+    uint32_t last_pkts = 0;
+
+    printf("t_ms,N,pace_seen,pkts\n"); //csv header
+
+    for(;;) {
+        //find last packets
+        uint32_t N_k = get_pipeline_occupancy(); 
+        uint32_t total_pkts = s_pkt_cnt;
+        uint8_t curr_pace = s_pace_seen; //current pace
+
+        uint32_t delta_pkts = total_pkts - last_pkts;
+        last_pkts = total_pkts; //updating last
+
+        int64_t time_elp_ms = esp_timer_get_time()/1000; //time elapsed in ms
+
+        printf("%" PRId64 ",%lu,%u,%lu\n",
+               esp_timer_get_time() / 1000,
+               (unsigned long)N_k,
+               (unsigned)curr_pace,
+               (unsigned long)delta_pkts);
+
+        //making sure it doesnt poll the cpu every picosecond
+        vTaskDelayUntil(&last, pdMS_TO_TICKS(TS_MS));
+
+    }
+
 }
