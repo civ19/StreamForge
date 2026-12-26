@@ -60,7 +60,7 @@ void test_wrong_magic_byte_gets_dropped(void) {
     bool result = process_received_packet(&mock_buf, &mock_sync_state);
     
     //ASSERT
-    TEST_ASSERT_FALSE_MESSAGE(result, "Streamforge failed to drop a packet with a bad magic byte!");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(result, PKT_MALF_MAGIC, "Streamforge failed to drop a packet with a bad magic byte!");
 
     for(int i = 0; i<PKT_SIZE; i++) {
         TEST_ASSERT_EQUAL(0x00,mock_rx_data[i]);
@@ -71,26 +71,35 @@ void test_wrong_magic_byte_gets_dropped(void) {
 
 void test_wrong_seq_gets_dropped(void)
 {
-    uint8_t rx[PKT_SIZE], tx[PKT_SIZE];
-    AppBuffer buf = { .id = 1, .rx_buf = rx, .tx_buf = tx };
+    printMutex = xSemaphoreCreateMutex();
+    //test config 
+    uint8_t rx[PKT_SIZE];
+    uint8_t tx[PKT_SIZE];
+    AppBuffer buf = { 
+        .id = 1, 
+        .rx_buf = rx, 
+        .tx_buf = tx 
+    };
     bool synced = false;
 
     /* packet 1: syncs, seq 5 */
-    memset(rx, 0, PKT_SIZE); memset(tx, 0, PKT_SIZE);
-    rx[0] = MAGIC_BYTE; rx[1] = 5;
-    uint16_t c = esp_rom_crc16_le(0, rx, DATA_SIZE);
-    rx[PKT_SIZE-2] = (uint8_t)(c & 0xFF); rx[PKT_SIZE-1] = (uint8_t)(c >> 8);
+    memset(rx, 0, PKT_SIZE); 
+    memset(tx, 0, PKT_SIZE);
+    rx[0] = MAGIC_BYTE; 
+    rx[1] = 5;
+
+    uint16_t crc_val = esp_rom_crc16_le(0, rx, DATA_SIZE);
+    rx[PKT_SIZE-2] = (uint8_t)(crc_val & 0xFF); rx[PKT_SIZE-1] = (uint8_t)(crc_val >> 8);
     TEST_ASSERT_EQUAL(PKT_OK, process_received_packet(&buf, &synced));
 
     /* packet 2: seq jumps to 9 -> break */
     memset(rx, 0, PKT_SIZE);
     rx[0] = MAGIC_BYTE; rx[1] = 9;
-    c = esp_rom_crc16_le(0, rx, DATA_SIZE);
-    rx[PKT_SIZE-2] = (uint8_t)(c & 0xFF); rx[PKT_SIZE-1] = (uint8_t)(c >> 8);
+    crc_val = esp_rom_crc16_le(0, rx, DATA_SIZE);
+    rx[PKT_SIZE-2] = (uint8_t)(crc_val & 0xFF); rx[PKT_SIZE-1] = (uint8_t)(crc_val >> 8);
     TEST_ASSERT_EQUAL(PKT_SEQ_BREAK, process_received_packet(&buf, &synced));
 
     /* both paths must have cleared the buffer */
-    for (int i = 0; i < PKT_SIZE; i++)
-        TEST_ASSERT_EQUAL(0x00, rx[i]);
+    for (int i = 0; i < PKT_SIZE; i++) TEST_ASSERT_EQUAL(0x00, rx[i]);
 }
 

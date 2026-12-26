@@ -1,4 +1,27 @@
-IDF = idf.py
+IDF_TOOLS_PATH      ?= C:\Espressif\tools
+IDF_PATH            ?= C:\esp\v5.5.5\.espressif\v5.5.5\esp-idf
+IDF_PYTHON_ENV_PATH ?= C:\Espressif\tools\python\v5.5.5\venv
+IDF_PYTHON          ?= $(IDF_PYTHON_ENV_PATH)/Scripts/python.exe
+
+export IDF_TOOLS_PATH
+export IDF_PATH
+export IDF_PYTHON_ENV_PATH
+unexport IDF_TARGET
+
+ifeq ($(wildcard $(IDF_PYTHON)),)
+$(error IDF_PYTHON not found: $(IDF_PYTHON) — set IDF_PYTHON=... on the command line)
+endif
+
+# Extract PATH from idf_tools.py export (check=False so missing optional tools like riscv32-gdb don't abort)
+IDF_ADD_PATHS := $(shell "$(IDF_PYTHON)" -c "import subprocess, sys; p = subprocess.run([sys.executable, r'$(IDF_PATH)/tools/idf_tools.py', 'export', '--format', 'key-value'], capture_output=True, text=True); print(next((l[5:].replace(';%PATH%', '').replace('%PATH%', '') for l in p.stdout.splitlines() if l.startswith('PATH=')), ''))")
+
+export PATH := $(IDF_ADD_PATHS);$(PATH)
+
+IDF = "$(IDF_PYTHON)" "$(IDF_PATH)/tools/idf.py"
+
+
+
+
 PORT_MASTER ?= COM7
 PORT_SLAVE ?= COM5
 
@@ -36,6 +59,10 @@ set-targets:
 	$(IDF) -C $(MASTER_DIR) set-target $(MASTER_CHIP)
 	$(IDF) -C $(SLAVE_DIR) set-target $(SLAVE_CHIP)
 
+#utility
+menuconf:
+	$(IDF) menuconfig
+	
 #spi master
 mon-master: 
 	$(IDF) -C $(MASTER_DIR) -p $(PORT_MASTER) flash monitor

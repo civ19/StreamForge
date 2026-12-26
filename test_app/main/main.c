@@ -4,7 +4,7 @@
 extern void test_dma_alloc_returns_null_cleanly(void);
 extern void test_wrong_magic_byte_gets_dropped(void);
 extern void test_wrong_seq_gets_dropped(void);
-void test_pipeline_MalformedPacket_ShouldBypassDownstreamAndSafelyRecycle(void); //integration test
+extern void test_pipeline_MalformedPacket_ShouldBypassDownstreamAndSafelyRecycle(void); //integration test
 
 extern void test_pid_matches_python_trace(void);
 extern void test_pid_clamps_high(void);

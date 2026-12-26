@@ -44,8 +44,8 @@ void reset_pipeline_status(void) {
     exp_seq = 1;
 }
 
-bool process_received_packet(AppBuffer *finished_buf, bool *synced) {
-    if(!finished_buf || !finished_buf->rx_buf) return false;
+pkt_result_t process_received_packet(AppBuffer *finished_buf, bool *synced) {
+    if(!finished_buf || !finished_buf->rx_buf) return PKT_NULL;
 
     //magic check
     if(finished_buf->rx_buf[0] != MAGIC_BYTE) {
@@ -53,13 +53,13 @@ bool process_received_packet(AppBuffer *finished_buf, bool *synced) {
         memset(finished_buf->rx_buf, 0x00, PKT_SIZE);
         memset(finished_buf->tx_buf, 0x00, PKT_SIZE);
         p_stats.magic_malf++;
-        return false; //dropped
+        return PKT_MALF_MAGIC; //dropped
     }
 
     //crc check
 
-    uint16_t actual_crc = (finished_buf->rx_buf[PKT_SIZE - 1] << 8) | finished_buf->rx_buf[PKT_SIZE-2];
-    uint16_t exp_crc = esp_rom_crc16_le(0, finished_buf->rx_buf, DATA_SIZE);
+    uint16_t exp_crc = (finished_buf->rx_buf[PKT_SIZE - 1] << 8) | finished_buf->rx_buf[PKT_SIZE-2];
+    uint16_t actual_crc = esp_rom_crc16_le(0, finished_buf->rx_buf, DATA_SIZE);
 
     if(exp_crc != actual_crc) {
         mutex_log('W', TAG, "CRC - Malformed packet detected! Dropping frame.");
@@ -67,7 +67,7 @@ bool process_received_packet(AppBuffer *finished_buf, bool *synced) {
         memset(finished_buf->tx_buf, 0x00, PKT_SIZE);
         p_stats.crc_malf++;
 
-        return false;
+        return PKT_MALF_CRC;
 
     }
 
@@ -97,9 +97,12 @@ bool process_received_packet(AppBuffer *finished_buf, bool *synced) {
     memset(finished_buf->rx_buf, 0x00, PKT_SIZE);
     memset(finished_buf->tx_buf, 0x00, PKT_SIZE);
 
-    if(valid) p_stats.valid++;
-    return true;
+    if(valid) {
+        p_stats.valid++; 
+        return PKT_OK;
+    }
 
+    return PKT_SEQ_BREAK;
 }
 
 

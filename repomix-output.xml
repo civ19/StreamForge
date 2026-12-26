@@ -79,6 +79,7 @@ spi_master/
     CMakeLists.txt
     main.c
   CMakeLists.txt
+  sdkconfig.defaults
 spi_slave/
   main/
     buffering/
@@ -90,6 +91,7 @@ spi_slave/
     CMakeLists.txt
     main.c
   CMakeLists.txt
+  sdkconfig.defaults
 test_app/
   main/
     CMakeLists.txt
@@ -99,10 +101,11 @@ test_app/
     test_crc.c
     test_pid.c
     test_pipeline.c
+    trace_pid.h
   CMakeLists.txt
+  sdkconfig.defaults
   tests.md
 .gitignore
-.repomixignore
 CMakeLists.txt
 Makefile
 README.md
@@ -148,23 +151,6 @@ RUN echo "source /opt/esp/idf/export.sh > /dev/null 2>&1" >> ~/.bashrc
 ENTRYPOINT [ "/opt/esp/entrypoint.sh" ]
 
 CMD ["/bin/bash", "-c"]
-</file>
-
-<file path="shared/utils/forge_err.h">
-#pragma once
-
-#include "esp_err.h"
-
-
-#define CHECK_ERR(expr, action) do { \
-    esp_err_t __macro_err = (expr); \
-    if (__macro_err != ESP_OK) { \
-        mutex_log('E', TAG, "Error 0x%X (%s) at %s:%d", \
-                  __macro_err, esp_err_to_name(__macro_err), \
-                  __FILE__, __LINE__); \
-        action; \
-    } \
-} while(0)
 </file>
 
 <file path="shared/utils/forge_log.c">
@@ -229,59 +215,6 @@ include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 project(spi_master)
 </file>
 
-<file path="test_app/main/test_pid.c">
-#include "unity.h"
-#include "pid.h"
-#include "trace_pid.h"
-#include <stddef.h>
-
-/* 1. regression: C must match the Python sim */
-void test_pid_matches_python_trace(void) { /* as you have it */ }
-
-/* 2. upper clamp */
-void test_pid_clamps_high(void)
-{
-    pid_ctrl_t p;
-    pid_init(&p, /*K_p=*/1.0f, /*Ki_ts=*/0.0f, /*e_prev=*/0.0f,
-             /*u_prev=*/0.0f, /*u_max=*/4.0f, /*r=*/4.0f);
-    /* e = 4, kp = 1 -> wants u = 4. Push harder: N = -100 -> e = 104. */
-    TEST_ASSERT_FLOAT_WITHIN(0.001f, 4.0f, pid_update(&p, -100.0f));
-}
-
-/* 3. lower clamp */
-void test_pid_clamps_low(void)
-{
-    pid_ctrl_t p;
-    pid_init(&p, 1.0f, 0.0f, 0.0f, 2.0f, 4.0f, 4.0f);
-    /* N = 100 -> e = -96 -> wants a huge negative u; must floor at 0 */
-    TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.0f, pid_update(&p, 100.0f));
-}
-
-/* 4. seeding: no proportional kick on the first tick */
-void test_pid_seed_no_kick(void)
-{
-    pid_ctrl_t p;
-    pid_init(&p, 1.0f, 0.0f, 0.0f, /*u_prev=*/2.0f, 4.0f, 4.0f);
-    seed_pid(&p, /*e_prev=*/4.0f);   /* = r - N, so the difference is zero */
-
-    /* e = 4 - 0 = 4. kp*(4 - 4) = 0, ki = 0 -> output must not move. */
-    TEST_ASSERT_FLOAT_WITHIN(0.001f, 2.0f, pid_update(&p, 0.0f));
-}
-
-/* 5. the accumulator: constant error must raise u by ki_ts*e each tick */
-void test_pid_integrates(void)
-{
-    pid_ctrl_t p;
-    pid_init(&p, /*K_p=*/0.0f, /*Ki_ts=*/0.1f, /*e_prev=*/4.0f,
-             /*u_prev=*/0.0f, /*u_max=*/10.0f, /*r=*/4.0f);
-
-    /* e = 4 every tick, ki_ts = 0.1 -> +0.4 per tick */
-    TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.4f, pid_update(&p, 0.0f));
-    TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.8f, pid_update(&p, 0.0f));
-    TEST_ASSERT_FLOAT_WITHIN(0.001f, 1.2f, pid_update(&p, 0.0f));
-}
-</file>
-
 <file path="docs/diagrams/placeholder.txt">
 
 </file>
@@ -305,18 +238,21 @@ void* dma_slave_alloc(size_t size) {
 }
 </file>
 
-<file path="shared/utils/dma_mgr.h">
+<file path="shared/utils/forge_err.h">
 #pragma once
 
-#include <stddef.h>
+#include "esp_err.h"
 
-#define MAGIC_BYTE 0x5A
-#define PKT_SIZE 16
 
-extern int t_stop;
-void *dma_alloc(size_t size);
-
-void* dma_slave_alloc(size_t size);
+#define CHECK_ERR(expr, action) do { \
+    esp_err_t __macro_err = (expr); \
+    if (__macro_err != ESP_OK) { \
+        mutex_log('E', TAG, "Error 0x%X (%s) at %s:%d", \
+                  __macro_err, esp_err_to_name(__macro_err), \
+                  __FILE__, __LINE__); \
+        action; \
+    } \
+} while(0)
 </file>
 
 <file path="spi_master/main/spi_master_pipeline/spi_master.c">
@@ -517,6 +453,10 @@ esp_err_t check_bufs(uint8_t* tx_buf, uint8_t* rx_buf, const char* msg);
 esp_err_t scale_buf_alloc(uint8_t** tx_buf, uint8_t** rx_buf, size_t n_bufs, size_t bytes);
 </file>
 
+<file path="spi_master/sdkconfig.defaults">
+CONFIG_IDF_TARGET="esp32"
+</file>
+
 <file path="spi_slave/main/spi_slave_pipeline/spi_slave.h">
 #pragma once
 
@@ -538,10 +478,78 @@ esp_err_t scale_buf_alloc(uint8_t** tx_buf, uint8_t** rx_buf, size_t n_bufs, siz
 esp_err_t init_slave_engine_bufs(QueueHandle_t to_empty_queue);
 </file>
 
+<file path="spi_slave/sdkconfig.defaults">
+CONFIG_IDF_TARGET = "esp32s3"
+</file>
+
 <file path="test_app/main/fff_globals.c">
 /* test_app/main/fff_globals.c — ONE file, nowhere else */
 #include "fff.h"
 DEFINE_FFF_GLOBALS;
+</file>
+
+<file path="test_app/main/test_pid.c">
+#include "unity.h"
+#include "pid.h"
+#include "trace_pid.h"
+#include <stddef.h>
+
+/*regression: C must match the Python sim */
+void test_pid_matches_python_trace(void)
+{
+    pid_ctrl_t p;
+    pid_init(&p, TRACE_KP, TRACE_KI_TS, 0.0f, TRACE_U_PREV, TRACE_U_MAX, TRACE_R);
+
+    for (size_t i = 0; i < TRACE_LEN; i++) {
+        float u = pid_update(&p, trace_n[i]);
+        char msg[80];
+        snprintf(msg, sizeof msg, "tick %zu exp=%.4f got=%.4f", i, (double)trace_u[i], (double)u);
+        TEST_ASSERT_FLOAT_WITHIN_MESSAGE(0.001f, trace_u[i], u, msg);
+    }
+}
+
+/*upper clamp */
+void test_pid_clamps_high(void)
+{
+    pid_ctrl_t p;
+    pid_init(&p, /*K_p=*/1.0f, /*Ki_ts=*/0.0f, /*e_prev=*/0.0f,
+             /*u_prev=*/0.0f, /*u_max=*/4.0f, /*r=*/4.0f);
+    /* e= 4, kp = 1 -> wants u = 4. Push harder: N = -100 -> e = 104. */
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 4.0f, pid_update(&p, -100.0f));
+}
+
+/*lower clamp */
+void test_pid_clamps_low(void)
+{
+    pid_ctrl_t p;
+    pid_init(&p, 1.0f, 0.0f, 0.0f, 2.0f, 4.0f, 4.0f);
+    /* N = 100 -> e = -96 -> wants a huge negative u; must floor at 0 */
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.0f, pid_update(&p, 100.0f));
+}
+
+/*seeding: no proportional kick on the first tick */
+void test_pid_seed_no_kick(void)
+{
+    pid_ctrl_t p;
+    pid_init(&p, 1.0f, 0.0f, 0.0f, /*u_prev=*/2.0f, 4.0f, 4.0f);
+    seed_pid(&p, /*e_prev=*/4.0f);   /* = r - N, so the difference is zero */
+
+    /*e = 4 - 0 = 4. kp*(4 - 4) = 0, ki = 0 -> output must not move. */
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 2.0f, pid_update(&p, 0.0f));
+}
+
+/* the accumulator: constant error must raise u by ki_ts*e each tick */
+void test_pid_integrates(void)
+{
+    pid_ctrl_t p;
+    pid_init(&p, /*K_p=*/0.0f, /*Ki_ts=*/0.1f, /*e_prev=*/4.0f,
+             /*u_prev=*/0.0f, /*u_max=*/10.0f, /*r=*/4.0f);
+
+    /* e = 4 every tick, ki_ts = 0.1 -> +0.4 per tick */
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.4f, pid_update(&p, 0.0f));
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.8f, pid_update(&p, 0.0f));
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 1.2f, pid_update(&p, 0.0f));
+}
 </file>
 
 <file path="test_app/main/test_pipeline.c">
@@ -550,6 +558,7 @@ DEFINE_FFF_GLOBALS;
 #include "spi_slave.h"
 #include "buf_mgr.h"
 
+#include "forge_log.h"
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
@@ -567,6 +576,8 @@ static void *real_dma_alloc_forwarder(size_t size) {
 void test_pipeline_MalformedPacket_ShouldBypassDownstreamAndSafelyRecycle(void) {
     //ARRANGE
     dma_alloc_fake.custom_fake = real_dma_alloc_forwarder;
+    
+    printMutex = xSemaphoreCreateMutex();
 
     //make bufs
     /* Starting pipeline and spinning up our first queue */
@@ -598,7 +609,7 @@ void test_pipeline_MalformedPacket_ShouldBypassDownstreamAndSafelyRecycle(void) 
 
     /*processing the buffer */
     bool result = process_received_packet(cpu_intercept, &mock_sync);
-    TEST_ASSERT_FALSE_MESSAGE(result, "Streamforge failed to drop a packed with a malformed packet.");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(result, PKT_MALF_MAGIC, "Streamforge failed to drop a packed with a malformed packet.");
 
     
     ret = xQueueSend(empty_queue, &cpu_intercept, 0); /*sending the queue and putting it on cpu buf*/
@@ -628,6 +639,24 @@ void test_pipeline_MalformedPacket_ShouldBypassDownstreamAndSafelyRecycle(void) 
 }
 </file>
 
+<file path="test_app/main/trace_pid.h">
+#pragma once
+
+#define TRACE_LEN 60
+#define TRACE_KP 0.3f
+#define TRACE_KI_TS 0.05f
+#define TRACE_U_PREV 1.0f
+#define TRACE_U_MAX 4.0f
+#define TRACE_R 4.0f
+
+static const float trace_n[] = {4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f, 4.000000f};
+static const float trace_u[] = {1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f, 1.000000f};
+</file>
+
+<file path="test_app/sdkconfig.defaults">
+CONFIG_IDF_TARGET="esp32s3"
+</file>
+
 <file path="test_app/tests.md">
 Right-sized: 8 tests
 These are the ones that each back a specific resume claim or produce a real interview story:
@@ -646,21 +675,6 @@ my goal is to go fast but still write code. do i have enough info for the first 
 FAQ:
 
 Why one big func for process bool?
-</file>
-
-<file path=".repomixignore">
-# Absolute exclusion of Espressif config files
-sdkconfig
-sdkconfig.*
-*.old
-*.ini
-
-# Build and IDE folders
-.pio/
-build/
-.idea/
-.vscode/
-dependencies.lock
 </file>
 
 <file path="CMakeLists.txt">
@@ -748,6 +762,21 @@ idf_component_register(SRCS "forge_log.c"
                             "dma_mgr.c"
                        INCLUDE_DIRS "."
                        REQUIRES driver)
+</file>
+
+<file path="shared/utils/dma_mgr.h">
+#pragma once
+
+#include <stddef.h>
+
+#define MAGIC_BYTE 0x5A
+#define PKT_SIZE 16 
+#define POOL_SIZE 8 //C term for PID
+
+extern int t_stop;
+void *dma_alloc(size_t size);
+
+void* dma_slave_alloc(size_t size);
 </file>
 
 <file path="spi_slave/CMakeLists.txt">
@@ -864,6 +893,37 @@ class BufferPlant:
         return self.N
 </file>
 
+<file path="spi_master/main/main.c">
+#include "driver/spi_master.h"
+#include "driver/spi_slave.h"
+#include "spi_master_pipeline/spi_master.h"
+
+#include "forge_err.h"
+#include "forge_log.h"
+
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "freertos/semphr.h"
+
+static const char *TAG = "MAIN_MASTER";
+
+void app_main(void) {
+
+    
+    printMutex = xSemaphoreCreateMutex();
+    
+    esp_err_t err;
+
+    CHECK_ERR(err = init_spi_bus(), return);
+    CHECK_ERR(err = init_spi_devs(), return);
+
+    
+    vTaskDelay(pdMS_TO_TICKS(1000));
+    xTaskCreatePinnedToCore(master_transmit_task, "MasterTransmit", 8192, NULL, 5, NULL, 1);
+    
+}
+</file>
+
 <file path="spi_slave/main/spi_slave_pipeline/spi_slave.c">
 #include "spi_slave.h"
 
@@ -966,10 +1026,11 @@ esp_err_t scale_buf_alloc(uint8_t **tx_buf, uint8_t** rx_buf, size_t n_bufs, siz
     return ESP_OK;
 }
 
-static EngineBuffer bufs[2];
+static EngineBuffer bufs[POOL_SIZE];
 
 esp_err_t init_slave_engine_bufs(QueueHandle_t to_empty_queue) {
-    for(int i = 0; i<2; i++) {
+    //allocating and initializing POOL_SIZE bufs then sending POOL_SIZE bufs to empty queue to start the pipeline
+    for(int i = 0; i<POOL_SIZE; i++) {
         //allocate dma buffers
         bufs[i].app_buf.rx_buf = dma_alloc(PKT_SIZE);
         bufs[i].app_buf.tx_buf = dma_alloc(PKT_SIZE);
@@ -1127,61 +1188,8 @@ Desktop.ini
 *.suo       # Visual Studio Solution User Options
 *.sln.docstates # Visual Studio
 
-.xml
-.repomixigno
-</file>
-
-<file path="spi_master/main/main.c">
-#include "driver/spi_master.h"
-#include "driver/spi_slave.h"
-#include "spi_master_pipeline/spi_master.h"
-
-#include "forge_err.h"
-#include "forge_log.h"
-
-#include "freertos/FreeRTOS.h"
-#include "freertos/task.h"
-#include "freertos/semphr.h"
-
-static const char *TAG = "MAIN_MASTER";
-
-void app_main(void) {
-
-    
-    printMutex = xSemaphoreCreateMutex();
-    
-    esp_err_t err;
-
-    CHECK_ERR(err = init_spi_bus(), return);
-    CHECK_ERR(err = init_spi_devs(), return);
-
-    
-    vTaskDelay(pdMS_TO_TICKS(1000));
-    xTaskCreatePinnedToCore(master_transmit_task, "MasterTransmit", 8192, NULL, 5, NULL, 1);
-    
-}
-</file>
-
-<file path="test_app/main/main.c">
-#include "unity.h"
-
-extern void test_pid_matches_python_trace(void);
-extern void test_pid_clamps_high(void);
-extern void test_pid_clamps_low(void);
-extern void test_pid_seed_no_kick(void);
-extern void test_pid_integrates(void);
-
-void app_main(void) {
-    
-    UNITY_BEGIN();
-    RUN_TEST(test_pid_matches_python_trace);
-    RUN_TEST(test_pid_clamps_high);
-    RUN_TEST(test_pid_clamps_low);
-    RUN_TEST(test_pid_seed_no_kick);
-    RUN_TEST(test_pid_integrates);
-
-    UNITY_END();
-}
+*.xml
+.repomixignore
 </file>
 
 <file path="spi_master/main/CMakeLists.txt">
@@ -1202,27 +1210,6 @@ idf_component_register(SRCS "main.c"
                     )
 </file>
 
-<file path="spi_slave/main/buffering/buf_mgr.h">
-#pragma once
-
-#include "freertos/FreeRTOS.h"
-#include "freertos/queue.h"
-#include "app_types.h"
-
-extern QueueHandle_t empty_queue;
-extern QueueHandle_t full_queue;
-
-#define PKT_SIZE 16 //16 bytes
-#define t_n 2
-
-
-
-void buf_setup(void);
-bool process_received_packet(AppBuffer *finished_buf, bool *synced);
-void consumer_task(void* pv);
-void print_stress_results(void);
-</file>
-
 <file path="spi_slave/main/CMakeLists.txt">
 idf_component_register(SRCS "main.c"
                             "spi_slave_pipeline/spi_slave.c"
@@ -1232,11 +1219,82 @@ idf_component_register(SRCS "main.c"
                     
                     INCLUDE_DIRS "."
                                  "spi_slave_pipeline"
+                                 "buffering"
                                  "../../shared/utils"
                     REQUIRES driver
                              esp_timer
                              esp_rom
                     )
+</file>
+
+<file path="spi_slave/main/buffering/buf_mgr.h">
+#pragma once
+
+#include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
+#include "app_types.h"
+#include <stdint.h>
+
+extern QueueHandle_t empty_queue;
+extern QueueHandle_t full_queue;
+
+#define PKT_SIZE 16 //16 bytes
+#define t_n 2
+
+typedef struct {
+    uint64_t rec, valid, seq_err, pkt_timeout, crc_malf, magic_malf;
+} pipeline_stats_t;
+
+typedef enum {
+    PKT_OK = 0,
+    PKT_MALF_MAGIC,
+    PKT_MALF_CRC,
+    PKT_SEQ_BREAK,
+    PKT_NULL,
+    PKT_TIMEOUT,
+} pkt_result_t;
+
+void buf_setup(void);
+pkt_result_t process_received_packet(AppBuffer *finished_buf, bool *synced);
+void consumer_task(void* pv);
+
+void get_pipeline_stats(pipeline_stats_t *out);
+void reset_pipeline_stats(void);
+void print_stress_results(void);
+</file>
+
+<file path="test_app/main/main.c">
+#include "unity.h"
+
+//pipeline tests
+extern void test_dma_alloc_returns_null_cleanly(void);
+extern void test_wrong_magic_byte_gets_dropped(void);
+extern void test_wrong_seq_gets_dropped(void);
+extern void test_pipeline_MalformedPacket_ShouldBypassDownstreamAndSafelyRecycle(void); //integration test
+
+extern void test_pid_matches_python_trace(void);
+extern void test_pid_clamps_high(void);
+extern void test_pid_clamps_low(void);
+extern void test_pid_seed_no_kick(void);
+extern void test_pid_integrates(void);
+
+void app_main(void) {
+    
+    UNITY_BEGIN();
+
+    RUN_TEST(test_dma_alloc_returns_null_cleanly);
+    RUN_TEST(test_wrong_magic_byte_gets_dropped);
+    RUN_TEST(test_wrong_seq_gets_dropped);
+    RUN_TEST(test_pipeline_MalformedPacket_ShouldBypassDownstreamAndSafelyRecycle);
+    
+    RUN_TEST(test_pid_matches_python_trace);
+    RUN_TEST(test_pid_clamps_high);
+    RUN_TEST(test_pid_clamps_low);
+    RUN_TEST(test_pid_seed_no_kick);
+    RUN_TEST(test_pid_integrates);
+
+    UNITY_END();
+}
 </file>
 
 <file path="test_app/main/CMakeLists.txt">
@@ -1245,12 +1303,14 @@ idf_component_register(
         "main.c"
         "test_crc.c"
         "fff_globals.c"
-        "../../spi_master/main/spi_master_pipeline/spi_master.c"
+        "test_pipeline.c"
+        "test_pid.c"
+        "../../spi_slave/main/spi_slave_pipeline/spi_slave.c"
         "../../spi_slave/main/buffering/buf_mgr.c"
         "../../shared/pid/pid.c"
     INCLUDE_DIRS 
         "."
-        "../../spi_master/main/spi_master_pipeline"
+        "../../spi_slave/main"  
         "../../spi_slave/main/spi_slave_pipeline"
         "../../spi_slave/main/buffering"
         "../../shared/utils"
@@ -1262,87 +1322,6 @@ idf_component_register(
         esp_driver_spi
         esp_rom
 )
-</file>
-
-<file path="Makefile">
-IDF = idf.py
-PORT_MASTER ?= COM7
-PORT_SLAVE ?= COM5
-
-MASTER_DIR = spi_master
-SLAVE_DIR = spi_slave
-TEST_DIR = test_app
-TEST_TARGET ?= $(PORT_MASTER)
-
-MASTER_CHIP = esp32
-SLAVE_CHIP = esp32s3
-
-.PHONY: mon-slave mon-master mon-test flash-master flash-slave flash-test build-master build-slave build-test build clean-master clean-slave clean-test clean
-.PHONY: sweep-ki sweep-vel intern test-bench
-
-#overarching targets involving both master and slave
-all: build
-
-build: build-master build-slave build-test
-
-clean: clean-master clean-slave clean-test
-
-sweep-ki:
-	cmd /c start "" sim\sweep_ki.png
-
-sweep-vel:
-	cmd /c start "" sim\velocity_sweep.png
-
-intern:
-	cmd /c start "" sim\internals.png
-
-test-bench:
-	cd sim && python bench.py 
-
-set-targets:
-	$(IDF) -C $(MASTER_DIR) set-target $(MASTER_CHIP)
-	$(IDF) -C $(SLAVE_DIR) set-target $(SLAVE_CHIP)
-
-#spi master
-mon-master: 
-	$(IDF) -C $(MASTER_DIR) -p $(PORT_MASTER) flash monitor
-
-flash-master:
-	$(IDF) -C $(MASTER_DIR) -p $(PORT_MASTER) flash
-
-clean-master:
-	$(IDF) -C $(MASTER_DIR) clean
-
-build-master:
-	$(IDF) -C $(MASTER_DIR) build
-
-
-#spi slave
-mon-slave: 
-	$(IDF) -C $(SLAVE_DIR) -p $(PORT_SLAVE) flash monitor
-
-flash-slave:
-	$(IDF) -C $(SLAVE_DIR) -p $(PORT_SLAVE) flash
-
-clean-slave:
-	$(IDF) -C $(SLAVE_DIR) clean 
-
-build-slave: 
-	$(IDF) -C $(SLAVE_DIR) build
-
-
-#streamforge test targets. 
-mon-test: 
-	$(IDF) -C $(TEST_DIR) -p $(TEST_TARGET) flash monitor
-
-flash-test:
-	$(IDF) -C $(TEST_DIR) -p $(TEST_TARGET) flash
-
-clean-test:
-	$(IDF) -C $(TEST_DIR) clean 
-
-build-test: 
-	$(IDF) -C $(TEST_DIR) build
 </file>
 
 <file path="sim/pid.py">
@@ -1464,104 +1443,108 @@ void app_main(void) {
 }
 </file>
 
-<file path="test_app/main/test_crc.c">
-#include "unity.h"
-#include "fff.h"
-#include "app_types.h"
-#include "forge_log.h"
-#include "esp_log.h"
+<file path="Makefile">
+IDF_TOOLS_PATH      ?= C:\Espressif\tools
+IDF_PATH            ?= C:\esp\v5.5.5\.espressif\v5.5.5\esp-idf
+IDF_PYTHON_ENV_PATH ?= C:\Espressif\tools\python\v5.5.5\venv
+IDF_PYTHON          ?= $(IDF_PYTHON_ENV_PATH)/Scripts/python.exe
 
-#include "freertos/FreeRTOS.h"
-#include "freertos/task.h"
-#include "freertos/queue.h"
-#include "esp_rom_crc.h"
+export IDF_TOOLS_PATH
+export IDF_PATH
+export IDF_PYTHON_ENV_PATH
+unexport IDF_TARGET
 
+ifeq ($(wildcard $(IDF_PYTHON)),)
+$(error IDF_PYTHON not found: $(IDF_PYTHON) — set IDF_PYTHON=... on the command line)
+endif
 
-#include "spi_master.h"
-#include "spi_slave.h"
-#include "buf_mgr.h"
+# Extract PATH from idf_tools.py export (check=False so missing optional tools like riscv32-gdb don't abort)
+IDF_ADD_PATHS := $(shell "$(IDF_PYTHON)" -c "import subprocess, sys; p = subprocess.run([sys.executable, r'$(IDF_PATH)/tools/idf_tools.py', 'export', '--format', 'key-value'], capture_output=True, text=True); print(next((l[5:].replace(';%PATH%', '').replace('%PATH%', '') for l in p.stdout.splitlines() if l.startswith('PATH=')), ''))")
 
-FAKE_VALUE_FUNC(void *, dma_alloc, size_t);
+export PATH := $(IDF_ADD_PATHS);$(PATH)
 
-//static uint8_t fake_dma_mempool[256]; //fake memory pool so we dont work with null pointers
-void setUp(void) {
-    RESET_FAKE(dma_alloc);
-
-   // dma_alloc_fake.return_val = fake_dma_mempool;
-}
-
-void tearDown(void) {
-    
-}
-
-void test_dma_alloc_returns_null_cleanly(void) {
-    //ARRANGE
-    dma_alloc_fake.return_val = NULL; //should return null
-    
-    
-    uint8_t *tx[1] = {0};
-    uint8_t *rx[1] = {0};
-
-    esp_err_t ret = scale_buf_alloc(tx, rx, 1, 16);
-    TEST_ASSERT_EQUAL_HEX32(ESP_ERR_NO_MEM, ret);
-
-}
-
-void test_wrong_magic_byte_gets_dropped(void) {
-    //ARRANGE
-    
-    uint8_t mock_rx_data[PKT_SIZE] = {0};
-    uint8_t mock_tx_data[PKT_SIZE] = {0};
-
-    mock_rx_data[0] = 0x3A;
-    mock_rx_data[1] = 0x05;
-
-    AppBuffer mock_buf = {
-        .id = 1,
-        .rx_buf = mock_rx_data,
-        .tx_buf = mock_tx_data
-    };
-
-    bool mock_sync_state = false;
-
-    //ACT
-    bool result = process_received_packet(&mock_buf, &mock_sync_state);
-    
-    //ASSERT
-    TEST_ASSERT_FALSE_MESSAGE(result, "Streamforge failed to drop a packet with a bad magic byte!");
-
-    for(int i = 0; i<PKT_SIZE; i++) {
-        TEST_ASSERT_EQUAL(0x00,mock_rx_data[i]);
-        TEST_ASSERT_EQUAL(0x00, mock_tx_data[i]);
-    }
-    
-}
-
-void test_wrong_seq_gets_dropped(void) {
-    //ARRANGE 
-    bool mock_sync = false;
-    bool mock_valid = false;
-
-    uint8_t mock_rx[PKT_SIZE] = {0};
-    uint8_t mock_tx[PKT_SIZE] = {0};
-
-    mock_rx[0] = MAGIC_BYTE; /*Ensuring it passes the first magic byte gatekeeper in production*/
-    mock_rx[PKT_SIZE-1] = 
-
-    AppBuffer mock_buf = {
-        .id = 1,
-        .rx_buf = mock_rx,
-        .tx_buf = mock_tx
-    };
-
-    /* starting the processing pipeline */
-    bool result = process_received_packet(&mock_buf, &mock_sync);
-    
-
-    
+IDF = "$(IDF_PYTHON)" "$(IDF_PATH)/tools/idf.py"
 
 
-}
+
+
+PORT_MASTER ?= COM7
+PORT_SLAVE ?= COM5
+
+MASTER_DIR = spi_master
+SLAVE_DIR = spi_slave
+TEST_DIR = test_app
+TEST_TARGET ?= $(PORT_SLAVE)
+
+MASTER_CHIP = esp32
+SLAVE_CHIP = esp32s3
+
+.PHONY: mon-slave mon-master mon-test flash-master flash-slave flash-test build-master build-slave build-test build clean-master clean-slave clean-test clean
+.PHONY: sweep-ki sweep-vel intern test-bench
+
+#overarching targets involving both master and slave
+all: build
+
+build: build-master build-slave build-test
+
+clean: clean-master clean-slave clean-test
+
+sweep-ki:
+	cmd /c start "" sim\sweep_ki.png
+
+sweep-vel:
+	cmd /c start "" sim\velocity_sweep.png
+
+intern:
+	cmd /c start "" sim\internals.png
+
+test-bench:
+	cd sim && python bench.py 
+
+set-targets:
+	$(IDF) -C $(MASTER_DIR) set-target $(MASTER_CHIP)
+	$(IDF) -C $(SLAVE_DIR) set-target $(SLAVE_CHIP)
+
+#spi master
+mon-master: 
+	$(IDF) -C $(MASTER_DIR) -p $(PORT_MASTER) flash monitor
+
+flash-master:
+	$(IDF) -C $(MASTER_DIR) -p $(PORT_MASTER) flash
+
+clean-master:
+	$(IDF) -C $(MASTER_DIR) clean
+
+build-master:
+	$(IDF) -C $(MASTER_DIR) build
+
+
+#spi slave
+mon-slave: 
+	$(IDF) -C $(SLAVE_DIR) -p $(PORT_SLAVE) flash monitor
+
+flash-slave:
+	$(IDF) -C $(SLAVE_DIR) -p $(PORT_SLAVE) flash
+
+clean-slave:
+	$(IDF) -C $(SLAVE_DIR) clean 
+
+build-slave: 
+	$(IDF) -C $(SLAVE_DIR) build
+
+
+#streamforge test targets. 
+mon-test: 
+	$(IDF) -C $(TEST_DIR) -p $(TEST_TARGET) flash monitor
+
+flash-test:
+	$(IDF) -C $(TEST_DIR) -p $(TEST_TARGET) flash
+
+clean-test:
+	$(IDF) -C $(TEST_DIR) clean 
+
+build-test: 
+	$(IDF) -C $(TEST_DIR) build
 </file>
 
 <file path="README.md">
@@ -1971,6 +1954,113 @@ Potential extensions include:
 These are intentionally secondary to keeping the core pipeline understandable and reliable.
 </file>
 
+<file path="test_app/main/test_crc.c">
+#include "unity.h"
+#include "fff.h"
+#include "app_types.h"
+#include "forge_log.h"
+#include "esp_log.h"
+
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "freertos/queue.h"
+#include "esp_rom_crc.h"
+
+
+#include "spi_slave.h"
+#include "buf_mgr.h"
+
+FAKE_VALUE_FUNC(void *, dma_alloc, size_t);
+
+//static uint8_t fake_dma_mempool[256]; //fake memory pool so we dont work with null pointers
+void setUp(void) {
+    RESET_FAKE(dma_alloc);
+
+   // dma_alloc_fake.return_val = fake_dma_mempool;
+}
+
+void tearDown(void) {
+    
+}
+
+void test_dma_alloc_returns_null_cleanly(void) {
+    //ARRANGE
+    dma_alloc_fake.return_val = NULL; //should return null
+    
+    
+    uint8_t *tx[1] = {0};
+    uint8_t *rx[1] = {0};
+
+    esp_err_t ret = scale_buf_alloc(tx, rx, 1, 16);
+    TEST_ASSERT_EQUAL_HEX32(ESP_ERR_NO_MEM, ret);
+
+}
+
+void test_wrong_magic_byte_gets_dropped(void) {
+    //ARRANGE
+    
+    uint8_t mock_rx_data[PKT_SIZE] = {0};
+    uint8_t mock_tx_data[PKT_SIZE] = {0};
+
+    mock_rx_data[0] = 0x3A;
+    mock_rx_data[1] = 0x05;
+
+    AppBuffer mock_buf = {
+        .id = 1,
+        .rx_buf = mock_rx_data,
+        .tx_buf = mock_tx_data
+    };
+
+    bool mock_sync_state = false;
+
+    //ACT
+    bool result = process_received_packet(&mock_buf, &mock_sync_state);
+    
+    //ASSERT
+    TEST_ASSERT_EQUAL_INT_MESSAGE(result, PKT_MALF_MAGIC, "Streamforge failed to drop a packet with a bad magic byte!");
+
+    for(int i = 0; i<PKT_SIZE; i++) {
+        TEST_ASSERT_EQUAL(0x00,mock_rx_data[i]);
+        TEST_ASSERT_EQUAL(0x00, mock_tx_data[i]);
+    }
+    
+}
+
+void test_wrong_seq_gets_dropped(void)
+{
+    printMutex = xSemaphoreCreateMutex();
+    //test config 
+    uint8_t rx[PKT_SIZE];
+    uint8_t tx[PKT_SIZE];
+    AppBuffer buf = { 
+        .id = 1, 
+        .rx_buf = rx, 
+        .tx_buf = tx 
+    };
+    bool synced = false;
+
+    /* packet 1: syncs, seq 5 */
+    memset(rx, 0, PKT_SIZE); 
+    memset(tx, 0, PKT_SIZE);
+    rx[0] = MAGIC_BYTE; 
+    rx[1] = 5;
+
+    uint16_t crc_val = esp_rom_crc16_le(0, rx, DATA_SIZE);
+    rx[PKT_SIZE-2] = (uint8_t)(crc_val & 0xFF); rx[PKT_SIZE-1] = (uint8_t)(crc_val >> 8);
+    TEST_ASSERT_EQUAL(PKT_OK, process_received_packet(&buf, &synced));
+
+    /* packet 2: seq jumps to 9 -> break */
+    memset(rx, 0, PKT_SIZE);
+    rx[0] = MAGIC_BYTE; rx[1] = 9;
+    crc_val = esp_rom_crc16_le(0, rx, DATA_SIZE);
+    rx[PKT_SIZE-2] = (uint8_t)(crc_val & 0xFF); rx[PKT_SIZE-1] = (uint8_t)(crc_val >> 8);
+    TEST_ASSERT_EQUAL(PKT_SEQ_BREAK, process_received_packet(&buf, &synced));
+
+    /* both paths must have cleared the buffer */
+    for (int i = 0; i < PKT_SIZE; i++) TEST_ASSERT_EQUAL(0x00, rx[i]);
+}
+</file>
+
 <file path="sim/bench.py">
 from plant import BufferPlant
 from pid import PidController
@@ -2115,6 +2205,7 @@ def test_velocity_sweep():
 if __name__ == "__main__":
     test_ki_sweep()
     test_velocity_sweep()
+    dump_trace()
 </file>
 
 <file path="spi_slave/main/buffering/buf_mgr.c">
@@ -2135,16 +2226,13 @@ if __name__ == "__main__":
 #include <assert.h>
 #include <inttypes.h>
 #include "spi_slave.h"
+#include <stddef.h>
 
 
 
 static const char* TAG = "BUFFERING";
 
-static int64_t pkt_rec = 0;
-static int64_t pkt_valid = 0;
-static int64_t seq_err = 0;
-static int64_t pkt_malf = 0;
-static int64_t task_timeout = 0;
+static pipeline_stats_t p_stats;
 
 size_t start_heap = 0;
 size_t runtime_baseline_heap = 0;
@@ -2156,31 +2244,41 @@ static const int64_t test_dur = 30000000;
 QueueHandle_t empty_queue = NULL;
 QueueHandle_t full_queue = NULL;
 
+void get_pipeline_stats(pipeline_stats_t *out) {
+    assert(out != NULL);
 
-bool process_received_packet(AppBuffer *finished_buf, bool *synced) {
-    if(!finished_buf || !finished_buf->rx_buf) return false;
+    *out = p_stats; //snapshot, making the out point to p stats 
+}
+
+void reset_pipeline_status(void) {
+    memset(&p_stats, 0x00, sizeof(p_stats));
+    exp_seq = 1;
+}
+
+pkt_result_t process_received_packet(AppBuffer *finished_buf, bool *synced) {
+    if(!finished_buf || !finished_buf->rx_buf) return PKT_NULL;
 
     //magic check
     if(finished_buf->rx_buf[0] != MAGIC_BYTE) {
         mutex_log('W', TAG, "Malformed packet detected! Dropping frame.");
         memset(finished_buf->rx_buf, 0x00, PKT_SIZE);
         memset(finished_buf->tx_buf, 0x00, PKT_SIZE);
-        pkt_malf++;
-        return false; //dropped
+        p_stats.magic_malf++;
+        return PKT_MALF_MAGIC; //dropped
     }
 
     //crc check
 
-    uint16_t actual_crc = (finished_buf->rx_buf[PKT_SIZE - 1] << 8) | finished_buf->rx_buf[PKT_SIZE-2];
-    uint16_t exp_crc = esp_rom_crc16_le(0, finished_buf->rx_buf, DATA_SIZE);
+    uint16_t exp_crc = (finished_buf->rx_buf[PKT_SIZE - 1] << 8) | finished_buf->rx_buf[PKT_SIZE-2];
+    uint16_t actual_crc = esp_rom_crc16_le(0, finished_buf->rx_buf, DATA_SIZE);
 
     if(exp_crc != actual_crc) {
         mutex_log('W', TAG, "CRC - Malformed packet detected! Dropping frame.");
         memset(finished_buf->rx_buf, 0x00, PKT_SIZE);
         memset(finished_buf->tx_buf, 0x00, PKT_SIZE);
-        pkt_malf++;
+        p_stats.crc_malf++;
 
-        return false;
+        return PKT_MALF_CRC;
 
     }
 
@@ -2202,7 +2300,7 @@ bool process_received_packet(AppBuffer *finished_buf, bool *synced) {
         
         exp_seq = received_seq;
         valid = false;
-        seq_err++;
+        p_stats.seq_err++;
     }
 
     exp_seq++;
@@ -2210,9 +2308,12 @@ bool process_received_packet(AppBuffer *finished_buf, bool *synced) {
     memset(finished_buf->rx_buf, 0x00, PKT_SIZE);
     memset(finished_buf->tx_buf, 0x00, PKT_SIZE);
 
-    if(valid) pkt_valid++;
-    return true;
+    if(valid) {
+        p_stats.valid++; 
+        return PKT_OK;
+    }
 
+    return PKT_SEQ_BREAK;
 }
 
 
@@ -2229,7 +2330,7 @@ void consumer_task(void *pv) {
     
         mutex_log('I', TAG, "Ownership to CPU. Clearing bufs.");
         if(xQueueReceive(full_queue, &finished_buf, pdMS_TO_TICKS(1000))) {
-            pkt_rec++;
+            p_stats.rec++;
 
             process_received_packet(finished_buf, &synced); //processing our packet then we send it over
                 
@@ -2237,7 +2338,7 @@ void consumer_task(void *pv) {
 
         } else { 
             mutex_log('E', TAG, "Timeout failed. No new buffer on time to CPU. Continuing pipeline...");
-            task_timeout++;
+            p_stats.pkt_timeout++;
         }
     }
 
@@ -2252,11 +2353,11 @@ void print_stress_results(void) {
     size_t end_heap = heap_caps_get_free_size(MALLOC_CAP_DMA); //size in kb
 
 
-    printf("Recieved packets: %" PRId64 "\n", pkt_rec);
-    printf("Valid packets: %" PRId64 "\n", pkt_valid);
-    printf("Sequence break packets: %" PRId64 "\n", seq_err);
-    printf("Malformed packets: %" PRId64 "\n", pkt_malf);
-    printf("Task timeouts: %" PRId64 "\n\n", task_timeout);
+    printf("Recieved packets: %" PRId64 "\n", p_stats.rec);
+    printf("Valid packets: %" PRId64 "\n", p_stats.valid);
+    printf("Sequence break packets: %" PRId64 "\n", p_stats.seq_err);
+    printf("Malformed packets: %" PRId64 "\n", (p_stats.crc_malf + p_stats.magic_malf));
+    printf("Task timeouts: %" PRId64 "\n\n", p_stats.pkt_timeout);
 
     printf("--- StreamForge Memory Analytics ---\n");
     printf("Fixed Infrastructure Cost:  %zu bytes\n", (start_heap - runtime_baseline_heap));
@@ -2269,10 +2370,12 @@ void print_stress_results(void) {
 void buf_setup(void) {
     start_heap = heap_caps_get_free_size(MALLOC_CAP_DMA);
 
-    empty_queue = xQueueCreate(2, sizeof(AppBuffer *)); //size of ptrs to bufs
-    full_queue = xQueueCreate(2, sizeof(AppBuffer *)); 
+    empty_queue = xQueueCreate(POOL_SIZE, sizeof(AppBuffer *)); //size of ptrs to bufs
+    full_queue = xQueueCreate(POOL_SIZE, sizeof(AppBuffer *)); 
     
     init_slave_engine_bufs(empty_queue);
+
+
 
 
 }

@@ -6,6 +6,7 @@ idf_component_register(SRCS "main.c"
                     
                     INCLUDE_DIRS "."
                                  "spi_slave_pipeline"
+                                 "buffering"
                                  "../../shared/utils"
                     REQUIRES driver
                              esp_timer

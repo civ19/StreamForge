@@ -3,6 +3,7 @@
 #include "spi_slave.h"
 #include "buf_mgr.h"
 
+#include "forge_log.h"
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
@@ -20,6 +21,8 @@ static void *real_dma_alloc_forwarder(size_t size) {
 void test_pipeline_MalformedPacket_ShouldBypassDownstreamAndSafelyRecycle(void) {
     //ARRANGE
     dma_alloc_fake.custom_fake = real_dma_alloc_forwarder;
+
+    printMutex = xSemaphoreCreateMutex();
 
     //make bufs
     /* Starting pipeline and spinning up our first queue */
@@ -51,7 +54,7 @@ void test_pipeline_MalformedPacket_ShouldBypassDownstreamAndSafelyRecycle(void) 
 
     /*processing the buffer */
     bool result = process_received_packet(cpu_intercept, &mock_sync);
-    TEST_ASSERT_FALSE_MESSAGE(result, "Streamforge failed to drop a packed with a malformed packet.");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(result, PKT_MALF_MAGIC, "bad magic should be PKT_MALF_MAGIC.");
 
     
     ret = xQueueSend(empty_queue, &cpu_intercept, 0); /*sending the queue and putting it on cpu buf*/
