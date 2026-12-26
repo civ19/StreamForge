@@ -6,6 +6,7 @@
 #include "esp_log.h"
 #include <assert.h>
 #include "esp_rom_crc.h"
+#include "esp_timer.h"
 
 #include "forge_err.h"
 #include "forge_log.h"
@@ -103,7 +104,11 @@ esp_err_t scale_buf_alloc(uint8_t** tx_buf, uint8_t** rx_buf, size_t n_bufs, siz
 
 void master_transmit_task(void *pv) { 
 
-    static uint32_t pace_ms = 500; //current T_s
+    
+    static uint32_t pace_ms = 255; //current T_s
+    int64_t t_loop_start = esp_timer_get_time(); //timestamp for when master actually starts
+
+
     size_t packet_size = 16; //16 for 16 bytes
     esp_err_t ret;
 
@@ -139,7 +144,11 @@ void master_transmit_task(void *pv) {
         val++; //seq 
         
         //echo pace to slave
+        if(pace_ms != 20 && (esp_timer_get_time() - t_loop_start) > 3000000) { //only run 20 ms after
+            pace_ms = 20;
+        }
         tx_data[PKT_PACE_IDX] = (uint8_t)pace_ms; 
+
         uint16_t crc_val = esp_rom_crc16_le(0, tx_data, PKT_SIZE - 2);
 
         tx_data[PKT_SIZE - 2] = (uint8_t)(crc_val & 0xFF); //low byte
@@ -163,11 +172,16 @@ void master_transmit_task(void *pv) {
             ESP_LOG_BUFFER_HEX(TAG, tx_buf[i], packet_size);
         }
 
+        //read pid cmd sent from slave to then adjust 
+        uint8_t cmd = rx_buf[0][PKT_PACE_IDX];
+        if(cmd != 0) pace_ms = cmd;
+
         //resetting bufs to 0 so we can reuse them for all trans 
         for(int i = 0; i<t_n; i++) {
             memset(tx_buf[i], 0x00, packet_size);
             memset(rx_buf[i], 0x00, packet_size);
         }
+        
         
         vTaskDelay(pdMS_TO_TICKS(pace_ms)); //actuator
     }

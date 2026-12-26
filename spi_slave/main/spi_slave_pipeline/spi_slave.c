@@ -134,15 +134,22 @@ esp_err_t init_slave_engine_bufs(QueueHandle_t to_empty_queue) {
 
 void slave_transmit_task(void *pv) {
     printf("SLAVE TASK STARTED\n");
+
+    pipeline_ctx_t *ctx = (pipeline_ctx_t *)pv;
+    assert(pv != NULL);
+
     esp_err_t ret;
+    uint8_t prime = 2;
 
     AppBuffer *empty_buf = NULL;         
     spi_slave_transaction_t *ret_trans = NULL; 
 
     // PRIME THE PIPELINE: Load BOTH hardware slots immediately at startup
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; i < prime; i++) {
         if (xQueueReceive(empty_queue, &empty_buf, portMAX_DELAY)) {
             EngineBuffer *engine_buf = (EngineBuffer *)((char *)empty_buf - offsetof(EngineBuffer, app_buf));
+
+            engine_buf->app_buf.tx_buf[PKT_PACE_IDX] = ctx->pace_cmd; //sending packet pace to master thru slave tx
             spi_slave_queue_trans(SPI2_HOST, &engine_buf->_etrans, portMAX_DELAY);
         }
     }
@@ -158,6 +165,7 @@ void slave_transmit_task(void *pv) {
             vTaskDelete(NULL);
         }
 
+
         //extract the clean application token from the finished transaction's bucket
         AppBuffer *finished_buf = (AppBuffer *)ret_trans->user;
 
@@ -165,8 +173,8 @@ void slave_transmit_task(void *pv) {
         // This prints out the rx_buf array values up to PKT_SIZE in Hex format
        // ESP_LOG_BUFFER_HEX("SPI_SLAVE_ENGINE", finished_buf->rx_buf, PKT_SIZE);
 
-        s_pace_seen = finished_buf->rx_buf[PKT_PACE_IDX];
-        s_pkt_cnt++;
+        ctx->pace_seen = finished_buf->rx_buf[PKT_PACE_IDX];
+        ctx->pkts_total++;
 
         //transfer the clean public token over to the application layer / CPU
         xQueueSend(full_queue, &finished_buf, 0);

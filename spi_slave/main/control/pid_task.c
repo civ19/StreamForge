@@ -7,7 +7,7 @@
 #include <stdio.h>
 #include <inttypes.h>
 
-#define TS_MS 2
+#define TS_MS 10
 
 void pid_task(void *pv) {
     
@@ -16,19 +16,19 @@ void pid_task(void *pv) {
 void pid_recon_task(void *pv) {
 
     TickType_t last = xTaskGetTickCount();
-    uint32_t last_pkts = 0;
+    uint32_t pkts_prev = 0;
 
     printf("t_ms,N,pace_seen,pkts\n"); //csv header
 
     for(;;) {
         //find last packets
         uint32_t N_k = get_pipeline_occupancy(); 
-        uint32_t total_pkts = s_pkt_cnt;
+        uint32_t pkts_total = s_pkt_cnt;
         uint8_t curr_pace = s_pace_seen; //current pace
         
 
-        uint32_t delta_pkts = total_pkts - last_pkts;
-        last_pkts = total_pkts; //updating last
+        uint32_t delta_pkts = pkts_total - pkts_prev;
+        pkts_prev = pkts_total; //updating last
 
 
         printf("%" PRId64 ",%lu,%u,%lu\n",
