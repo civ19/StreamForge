@@ -127,6 +127,7 @@ void consumer_task(void *pv) {
         mutex_log('I', TAG, "Ownership to CPU. Clearing bufs.");
         if(xQueueReceive(full_queue, &finished_buf, pdMS_TO_TICKS(1000))) {
             p_stats.rec++;
+            vTaskDelay(pdMS_TO_TICKS(35));
 
             process_received_packet(finished_buf, &synced); //processing our packet then we send it over
                 

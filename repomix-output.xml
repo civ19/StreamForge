@@ -621,6 +621,94 @@ CONFIG_FREERTOS_HZ=1000
 }
 </file>
 
+<file path="spi_slave/main/control/pid_task.h">
+#pragma once
+
+void pid_task(void *pv);
+void pid_recon_task(void *pv);
+</file>
+
+<file path="test_app/CMakeLists.txt">
+cmake_minimum_required(VERSION 3.16)
+
+# 1. Map directly to your physical hard drive folders
+set(EXTRA_COMPONENT_DIRS 
+    "${CMAKE_CURRENT_SOURCE_DIR}/../spi_master/main/spi_master_pipeline"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../spi_slave/main/spi_slave_pipeline"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../spi_slave/main/buffering"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../shared/utils"
+)
+
+# 2. Pull in core project definitions natively
+include($ENV{IDF_PATH}/tools/cmake/project.cmake)
+
+project(streamforge_tests)
+</file>
+
+<file path="shared/utils/CMakeLists.txt">
+idf_component_register(SRCS "forge_log.c"
+                            "dma_mgr.c"
+                    
+                       INCLUDE_DIRS "."
+                       REQUIRES driver)
+</file>
+
+<file path="shared/utils/dma_mgr.h">
+#pragma once
+
+#include <stddef.h>
+
+#define MAGIC_BYTE 0x5A
+#define PKT_SIZE 16 
+#define DATA_SIZE 14
+#define POOL_SIZE 8 //C term for PID
+#define PKT_PACE_IDX 2 //pkt to store the idx pace so sklave can see it
+
+#define t_n 1
+extern int t_stop;
+void *dma_alloc(size_t size);
+
+void* dma_slave_alloc(size_t size);
+</file>
+
+<file path="sim/plant.py">
+class BufferPlant:
+
+    def __init__(self, C=16, N0=8, T_d = 2, d = 1.0, u0 = 0.0):
+        self.C = C 
+        self.N = float(N0) 
+        self.T_d = T_d
+        self.dead_buf = [float(u0)]*T_d #pre filling the buf
+        self.d = float(d) 
+        self.underruns = 0
+        self.overruns = 0
+
+    def step(self, u):
+        #append the u. queue it
+        self.dead_buf.append(u)
+        
+        #find the most recent arrival before delay
+        if(len(self.dead_buf) > self.T_d):
+            a_k = self.dead_buf.pop(0)
+        else: 
+            a_k = 0.0
+        
+        #get new N. integrate
+        N_k = self.N + (a_k - self.d)
+
+        #checking for overruns and clamping if necessary
+        if(N_k > self.C):
+            self.overruns +=1
+            N_k = self.C 
+        
+        elif(N_k < 0):
+            self.underruns += 1
+            N_k = 0
+
+        self.N = N_k 
+        return self.N
+</file>
+
 <file path="spi_master/main/spi_master_pipeline/spi_master.c">
 #include "spi_master.h"
 
@@ -630,6 +718,7 @@ CONFIG_FREERTOS_HZ=1000
 #include "esp_log.h"
 #include <assert.h>
 #include "esp_rom_crc.h"
+#include "esp_timer.h"
 
 #include "forge_err.h"
 #include "forge_log.h"
@@ -727,7 +816,11 @@ esp_err_t scale_buf_alloc(uint8_t** tx_buf, uint8_t** rx_buf, size_t n_bufs, siz
 
 void master_transmit_task(void *pv) { 
 
-    static uint32_t pace_ms = 500; //current T_s
+    
+    static uint32_t pace_ms = 255; //current T_s
+    int64_t t_loop_start = esp_timer_get_time(); //timestamp for when master actually starts
+
+
     size_t packet_size = 16; //16 for 16 bytes
     esp_err_t ret;
 
@@ -763,7 +856,11 @@ void master_transmit_task(void *pv) {
         val++; //seq 
         
         //echo pace to slave
+        if(pace_ms != 20 && (esp_timer_get_time() - t_loop_start) > 3000000) { //only run 20 ms after
+            pace_ms = 20;
+        }
         tx_data[PKT_PACE_IDX] = (uint8_t)pace_ms; 
+
         uint16_t crc_val = esp_rom_crc16_le(0, tx_data, PKT_SIZE - 2);
 
         tx_data[PKT_SIZE - 2] = (uint8_t)(crc_val & 0xFF); //low byte
@@ -787,11 +884,16 @@ void master_transmit_task(void *pv) {
             ESP_LOG_BUFFER_HEX(TAG, tx_buf[i], packet_size);
         }
 
+        //read pid cmd sent from slave to then adjust 
+        uint8_t cmd = rx_buf[0][PKT_PACE_IDX];
+        if(cmd != 0) pace_ms = cmd;
+
         //resetting bufs to 0 so we can reuse them for all trans 
         for(int i = 0; i<t_n; i++) {
             memset(tx_buf[i], 0x00, packet_size);
             memset(rx_buf[i], 0x00, packet_size);
         }
+        
         
         vTaskDelay(pdMS_TO_TICKS(pace_ms)); //actuator
     }
@@ -805,30 +907,6 @@ void master_transmit_task(void *pv) {
 }
 </file>
 
-<file path="spi_slave/main/control/pid_task.h">
-#pragma once
-
-void pid_task(void *pv);
-void pid_recon_task(void *pv);
-</file>
-
-<file path="test_app/CMakeLists.txt">
-cmake_minimum_required(VERSION 3.16)
-
-# 1. Map directly to your physical hard drive folders
-set(EXTRA_COMPONENT_DIRS 
-    "${CMAKE_CURRENT_SOURCE_DIR}/../spi_master/main/spi_master_pipeline"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../spi_slave/main/spi_slave_pipeline"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../spi_slave/main/buffering"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../shared/utils"
-)
-
-# 2. Pull in core project definitions natively
-include($ENV{IDF_PATH}/tools/cmake/project.cmake)
-
-project(streamforge_tests)
-</file>
-
 <file path="shared/utils/app_types.h">
 #pragma once
 #include <inttypes.h>
@@ -839,122 +917,12 @@ typedef struct {
     uint8_t *tx_buf;
     uint8_t *rx_buf;
 } AppBuffer;
-</file>
 
-<file path="shared/utils/CMakeLists.txt">
-idf_component_register(SRCS "forge_log.c"
-                            "dma_mgr.c"
-                    
-                       INCLUDE_DIRS "."
-                       REQUIRES driver)
-</file>
-
-<file path="shared/utils/dma_mgr.h">
-#pragma once
-
-#include <stddef.h>
-
-#define MAGIC_BYTE 0x5A
-#define PKT_SIZE 16 
-#define DATA_SIZE 14
-#define POOL_SIZE 8 //C term for PID
-#define PKT_PACE_IDX 2 //pkt to store the idx pace so sklave can see it
-
-#define t_n 1
-extern int t_stop;
-void *dma_alloc(size_t size);
-
-void* dma_slave_alloc(size_t size);
-</file>
-
-<file path="sim/plant.py">
-class BufferPlant:
-
-    def __init__(self, C=16, N0=8, T_d = 2, d = 1.0, u0 = 0.0):
-        self.C = C 
-        self.N = float(N0) 
-        self.T_d = T_d
-        self.dead_buf = [float(u0)]*T_d #pre filling the buf
-        self.d = float(d) 
-        self.underruns = 0
-        self.overruns = 0
-
-    def step(self, u):
-        #append the u. queue it
-        self.dead_buf.append(u)
-        
-        #find the most recent arrival before delay
-        if(len(self.dead_buf) > self.T_d):
-            a_k = self.dead_buf.pop(0)
-        else: 
-            a_k = 0.0
-        
-        #get new N. integrate
-        N_k = self.N + (a_k - self.d)
-
-        #checking for overruns and clamping if necessary
-        if(N_k > self.C):
-            self.overruns +=1
-            N_k = self.C 
-        
-        elif(N_k < 0):
-            self.underruns += 1
-            N_k = 0
-
-        self.N = N_k 
-        return self.N
-</file>
-
-<file path="spi_slave/main/control/pid_task.c">
-#include "pid_task.h"
-#include "buf_mgr.h"
-
-#include "freertos/FreeRTOS.h"
-#include "freertos/task.h"
-#include "esp_timer.h"
-#include <stdio.h>
-#include <inttypes.h>
-
-#define TS_MS 10
-
-void pid_task(void *pv) {
-    
-}
-
-void pid_recon_task(void *pv) {
-
-    TickType_t last = xTaskGetTickCount();
-    uint32_t pkts_prev = 0;
-
-    printf("t_ms,N,pace_seen,pkts\n"); //csv header
-
-    for(;;) {
-        //find last packets
-        uint32_t N_k = get_pipeline_occupancy(); 
-        uint32_t pkts_total = s_pkt_cnt;
-        uint8_t curr_pace = s_pace_seen; //current pace
-        
-
-        uint32_t delta_pkts = pkts_total - pkts_prev;
-        pkts_prev = pkts_total; //updating last
-
-
-        printf("%" PRId64 ",%lu,%u,%lu\n",
-               esp_timer_get_time() / 1000, //time elapsed in ms
-               (unsigned long)N_k,
-               (unsigned)curr_pace,
-               (unsigned long)delta_pkts);
-
-        //making sure it doesnt poll the cpu every picosecond
-        vTaskDelayUntil(&last, pdMS_TO_TICKS(TS_MS));
-
-    }
-
-}
-</file>
-
-<file path="test_app/main/fff.h">
-
+typedef struct {
+    volatile uint8_t pace_cmd; 
+    volatile uint8_t pace_seen;
+    volatile uint32_t pkts_total;
+} pipeline_ctx_t;
 </file>
 
 <file path="spi_master/main/main.c">
@@ -986,6 +954,10 @@ void app_main(void) {
     xTaskCreatePinnedToCore(master_transmit_task, "MasterTransmit", 8192, NULL, 5, NULL, 1);
     
 }
+</file>
+
+<file path="test_app/main/fff.h">
+
 </file>
 
 <file path=".gitignore">
@@ -1090,9 +1062,60 @@ idf_component_register(SRCS "main.c"
                     REQUIRES driver
                              esp_driver_spi
                              esp_rom
+                             esp_timer
                              
                              
                     )
+</file>
+
+<file path="spi_slave/main/control/pid_task.c">
+#include "pid_task.h"
+#include "buf_mgr.h"
+#include "app_types.h"
+
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "esp_timer.h"
+#include <stdio.h>
+#include <inttypes.h>
+
+#define TS_MS 10
+
+void pid_task(void *pv) {
+    
+}
+
+void pid_recon_task(void *pv) {
+    pipeline_ctx_t *ctx = (pipeline_ctx_t *)pv;
+
+    TickType_t last = xTaskGetTickCount();
+    uint32_t pkts_prev = 0;
+
+    printf("t_ms,N,pace_seen,pkts\n"); //csv header
+
+    for(;;) {
+        //find last packets
+        uint32_t N_k = get_pipeline_occupancy(); 
+        uint32_t pkts_total = ctx->pkts_total;
+        uint8_t curr_pace = ctx->pace_seen; //current pace
+        
+
+        uint32_t delta_pkts = pkts_total - pkts_prev;
+        pkts_prev = pkts_total; //updating last
+
+
+        printf("%" PRId64 ",%lu,%u,%lu\n",
+               esp_timer_get_time() / 1000, //time elapsed in ms
+               (unsigned long)N_k,
+               (unsigned)curr_pace,
+               (unsigned long)delta_pkts);
+
+        //making sure it doesnt poll the cpu every picosecond
+        vTaskDelayUntil(&last, pdMS_TO_TICKS(TS_MS));
+
+    }
+
+}
 </file>
 
 <file path="spi_slave/main/spi_slave_pipeline/spi_slave.c">
@@ -1232,6 +1255,10 @@ esp_err_t init_slave_engine_bufs(QueueHandle_t to_empty_queue) {
 
 void slave_transmit_task(void *pv) {
     printf("SLAVE TASK STARTED\n");
+
+    pipeline_ctx_t *ctx = (pipeline_ctx_t *)pv;
+    assert(pv != NULL);
+
     esp_err_t ret;
     uint8_t prime = 2;
 
@@ -1242,6 +1269,8 @@ void slave_transmit_task(void *pv) {
     for (int i = 0; i < prime; i++) {
         if (xQueueReceive(empty_queue, &empty_buf, portMAX_DELAY)) {
             EngineBuffer *engine_buf = (EngineBuffer *)((char *)empty_buf - offsetof(EngineBuffer, app_buf));
+
+            engine_buf->app_buf.tx_buf[PKT_PACE_IDX] = ctx->pace_cmd; //sending packet pace to master thru slave tx
             spi_slave_queue_trans(SPI2_HOST, &engine_buf->_etrans, portMAX_DELAY);
         }
     }
@@ -1257,6 +1286,7 @@ void slave_transmit_task(void *pv) {
             vTaskDelete(NULL);
         }
 
+
         //extract the clean application token from the finished transaction's bucket
         AppBuffer *finished_buf = (AppBuffer *)ret_trans->user;
 
@@ -1264,8 +1294,8 @@ void slave_transmit_task(void *pv) {
         // This prints out the rx_buf array values up to PKT_SIZE in Hex format
        // ESP_LOG_BUFFER_HEX("SPI_SLAVE_ENGINE", finished_buf->rx_buf, PKT_SIZE);
 
-        s_pace_seen = finished_buf->rx_buf[PKT_PACE_IDX];
-        s_pkt_cnt++;
+        ctx->pace_seen = finished_buf->rx_buf[PKT_PACE_IDX];
+        ctx->pkts_total++;
 
         //transfer the clean public token over to the application layer / CPU
         xQueueSend(full_queue, &finished_buf, 0);
@@ -1898,10 +1928,13 @@ void print_stress_results(void);
 #include "freertos/task.h"
 #include "freertos/semphr.h"
 #include "pid_task.h"
+#include "app_types.h"
 
 static const char* TAG = "MAIN_SLAVE";
 extern size_t start_heap;
 extern size_t runtime_baseline_heap;
+
+static pipeline_ctx_t s_ctx = {0};
 
 void app_main(void) {
 
@@ -1912,12 +1945,12 @@ void app_main(void) {
     buf_setup();
     CHECK_ERR(err = init_slave_bus(), return);
     
-    xTaskCreatePinnedToCore(slave_transmit_task, "SlaveTransmit", 8192, NULL, 5, NULL, 1);
+    xTaskCreatePinnedToCore(slave_transmit_task, "SlaveTransmit", 8192, (void *)&s_ctx, 5, NULL, 1);
     
     xTaskCreatePinnedToCore(consumer_task, "ConsumerTask", 8192, NULL, 5, NULL, 0);
 
-    xTaskCreatePinnedToCore(pid_recon_task, "PidRecon", 4096, NULL, 4, NULL, 0);
-    
+    xTaskCreatePinnedToCore(pid_recon_task, "PidRecon", 4096, (void *)&s_ctx, 4, NULL, 0);
+
     runtime_baseline_heap = heap_caps_get_free_size(MALLOC_CAP_DMA);
     
 
