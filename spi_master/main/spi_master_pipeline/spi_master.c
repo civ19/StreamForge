@@ -6,6 +6,7 @@
 #include "esp_log.h"
 #include <assert.h>
 #include "esp_rom_crc.h"
+#include "esp_timer.h"
 
 #include "forge_err.h"
 #include "forge_log.h"
@@ -16,6 +17,8 @@
 #define MISO GPIO_NUM_19
 #define SCLK GPIO_NUM_18
 #define CS   GPIO_NUM_5
+
+#define PKT_PACE_IDX 2 //pkt to store the idx pace so sklave can see it
 
 static const char *TAG = "SPI_MASTER";
 
@@ -101,14 +104,19 @@ esp_err_t scale_buf_alloc(uint8_t** tx_buf, uint8_t** rx_buf, size_t n_bufs, siz
 
 void master_transmit_task(void *pv) { 
 
+    
+    static uint32_t pace_ms = 255; //current T_s
+    int64_t t_loop_start = esp_timer_get_time(); //timestamp for when master actually starts
+
+
     size_t packet_size = 16; //16 for 16 bytes
-    size_t t_n = 1; //number of transactions
     esp_err_t ret;
 
     spi_transaction_t _trans[t_n]; //arr of transactions
     spi_transaction_t *trans_addr[t_n];
 
     uint8_t tx_data[packet_size];
+
     uint8_t *tx_buf[t_n]; //ptrs to the buffers were gonna allocate later
     uint8_t *rx_buf[t_n];
     static uint8_t val = 0;
@@ -130,12 +138,16 @@ void master_transmit_task(void *pv) {
 
     for(;;) {
 
-        //generating tx data arr values
-        for(int n = 1; n<packet_size - 2; n++) tx_data[n] = (uint8_t)val;
-        
+        //generating tx data arr values. 1-13 for data, 13-15 for crc
+        for(int n = 1; n<DATA_SIZE; n++) tx_data[n] = (uint8_t)val;
         i++;
         val++; //seq 
         
+        //echo pace to slave
+        if(pace_ms != 20 && (esp_timer_get_time() - t_loop_start) > 3000000) { //only run 20 ms after
+            pace_ms = 20;
+        }
+        tx_data[PKT_PACE_IDX] = (uint8_t)pace_ms;  //store pace
 
         uint16_t crc_val = esp_rom_crc16_le(0, tx_data, PKT_SIZE - 2);
 
@@ -160,13 +172,18 @@ void master_transmit_task(void *pv) {
             ESP_LOG_BUFFER_HEX(TAG, tx_buf[i], packet_size);
         }
 
+        //read pid cmd sent from slave to then adjust 
+        uint8_t cmd = rx_buf[0][PKT_PACE_IDX];
+        if(cmd != 0) pace_ms = cmd;
+
         //resetting bufs to 0 so we can reuse them for all trans 
         for(int i = 0; i<t_n; i++) {
             memset(tx_buf[i], 0x00, packet_size);
             memset(rx_buf[i], 0x00, packet_size);
         }
         
-        vTaskDelay(pdMS_TO_TICKS(500));
+        
+        vTaskDelay(pdMS_TO_TICKS(pace_ms)); //actuator
     }
 
     for(int i = 0; i<t_n; i++) { //freeing

@@ -9,4 +9,5 @@ sdkconfig.*
 build/
 .idea/
 .vscode/
+test_app/main/fff.h
 dependencies.lock

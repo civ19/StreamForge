@@ -15,16 +15,15 @@
 #include <assert.h>
 #include <inttypes.h>
 #include "spi_slave.h"
+#include <stddef.h>
 
 
 
 static const char* TAG = "BUFFERING";
 
-static int64_t pkt_rec = 0;
-static int64_t pkt_valid = 0;
-static int64_t seq_err = 0;
-static int64_t pkt_malf = 0;
-static int64_t task_timeout = 0;
+static pipeline_stats_t p_stats;
+volatile uint8_t  s_pace_seen = 0;
+volatile uint32_t s_pkt_cnt = 0;
 
 size_t start_heap = 0;
 size_t runtime_baseline_heap = 0;
@@ -36,31 +35,46 @@ static const int64_t test_dur = 30000000;
 QueueHandle_t empty_queue = NULL;
 QueueHandle_t full_queue = NULL;
 
+void get_pipeline_stats(pipeline_stats_t *out) {
+    assert(out != NULL);
 
-bool process_received_packet(AppBuffer *finished_buf, bool *synced) {
-    if(!finished_buf || !finished_buf->rx_buf) return false;
+    *out = p_stats; //snapshot, making the out point to p stats 
+}
+
+void reset_pipeline_stats(void) {
+    memset(&p_stats, 0x00, sizeof(p_stats));
+    exp_seq = 1;
+}
+
+uint32_t get_pipeline_occupancy(void) {
+    uint32_t occ = (uint32_t)(POOL_SIZE - uxQueueMessagesWaiting(empty_queue));
+    return occ;
+}
+
+pkt_result_t process_received_packet(AppBuffer *finished_buf, bool *synced) {
+    if(!finished_buf || !finished_buf->rx_buf) return PKT_NULL;
 
     //magic check
     if(finished_buf->rx_buf[0] != MAGIC_BYTE) {
         mutex_log('W', TAG, "Malformed packet detected! Dropping frame.");
         memset(finished_buf->rx_buf, 0x00, PKT_SIZE);
         memset(finished_buf->tx_buf, 0x00, PKT_SIZE);
-        pkt_malf++;
-        return false; //dropped
+        p_stats.magic_malf++;
+        return PKT_MALF_MAGIC; //dropped
     }
 
     //crc check
 
-    uint16_t actual_crc = (finished_buf->rx_buf[PKT_SIZE - 1] << 8) | finished_buf->rx_buf[PKT_SIZE-2];
-    uint16_t exp_crc = esp_rom_crc16_le(0, finished_buf->rx_buf, DATA_SIZE);
+    uint16_t exp_crc = (finished_buf->rx_buf[PKT_SIZE - 1] << 8) | finished_buf->rx_buf[PKT_SIZE-2];
+    uint16_t actual_crc = esp_rom_crc16_le(0, finished_buf->rx_buf, DATA_SIZE);
 
     if(exp_crc != actual_crc) {
-        mutex_log('W', TAG, "CRC - Malformed packet detected! Dropping frame.");
+       // mutex_log('W', TAG, "CRC - Malformed packet detected! Dropping frame.");
         memset(finished_buf->rx_buf, 0x00, PKT_SIZE);
         memset(finished_buf->tx_buf, 0x00, PKT_SIZE);
-        pkt_malf++;
+        p_stats.crc_malf++;
 
-        return false;
+        return PKT_MALF_CRC;
 
     }
 
@@ -71,7 +85,7 @@ bool process_received_packet(AppBuffer *finished_buf, bool *synced) {
     if((*synced) == false) {
         exp_seq = received_seq;
         *synced = true; 
-        mutex_log('I', TAG, "First packet caught! Synced sequence marker.");
+      //  mutex_log('I', TAG, "First packet caught! Synced sequence marker.");
     }
 
     if(received_seq != exp_seq) {
@@ -82,7 +96,7 @@ bool process_received_packet(AppBuffer *finished_buf, bool *synced) {
         
         exp_seq = received_seq;
         valid = false;
-        seq_err++;
+        p_stats.seq_err++;
     }
 
     exp_seq++;
@@ -90,9 +104,12 @@ bool process_received_packet(AppBuffer *finished_buf, bool *synced) {
     memset(finished_buf->rx_buf, 0x00, PKT_SIZE);
     memset(finished_buf->tx_buf, 0x00, PKT_SIZE);
 
-    if(valid) pkt_valid++;
-    return true;
+    if(valid) {
+        p_stats.valid++; 
+        return PKT_OK;
+    }
 
+    return PKT_SEQ_BREAK;
 }
 
 
@@ -107,17 +124,18 @@ void consumer_task(void *pv) {
     while(test_dur - esp_timer_get_time() > 0) {
 
     
-        mutex_log('I', TAG, "Ownership to CPU. Clearing bufs.");
+       // mutex_log('I', TAG, "Ownership to CPU. Clearing bufs.");
         if(xQueueReceive(full_queue, &finished_buf, pdMS_TO_TICKS(1000))) {
-            pkt_rec++;
+            p_stats.rec++;
+            vTaskDelay(pdMS_TO_TICKS(35));
 
             process_received_packet(finished_buf, &synced); //processing our packet then we send it over
                 
             xQueueSend(empty_queue, &finished_buf, 0); //send it even if it fails so we can continue the pipeline
 
         } else { 
-            mutex_log('E', TAG, "Timeout failed. No new buffer on time to CPU. Continuing pipeline...");
-            task_timeout++;
+           // mutex_log('E', TAG, "Timeout failed. No new buffer on time to CPU. Continuing pipeline...");
+            p_stats.pkt_timeout++;
         }
     }
 
@@ -132,11 +150,11 @@ void print_stress_results(void) {
     size_t end_heap = heap_caps_get_free_size(MALLOC_CAP_DMA); //size in kb
 
 
-    printf("Recieved packets: %" PRId64 "\n", pkt_rec);
-    printf("Valid packets: %" PRId64 "\n", pkt_valid);
-    printf("Sequence break packets: %" PRId64 "\n", seq_err);
-    printf("Malformed packets: %" PRId64 "\n", pkt_malf);
-    printf("Task timeouts: %" PRId64 "\n\n", task_timeout);
+    printf("Recieved packets: %" PRId64 "\n", p_stats.rec);
+    printf("Valid packets: %" PRId64 "\n", p_stats.valid);
+    printf("Sequence break packets: %" PRId64 "\n", p_stats.seq_err);
+    printf("Malformed packets: %" PRId64 "\n", (p_stats.crc_malf + p_stats.magic_malf));
+    printf("Task timeouts: %" PRId64 "\n\n", p_stats.pkt_timeout);
 
     printf("--- StreamForge Memory Analytics ---\n");
     printf("Fixed Infrastructure Cost:  %zu bytes\n", (start_heap - runtime_baseline_heap));
@@ -149,10 +167,12 @@ void print_stress_results(void) {
 void buf_setup(void) {
     start_heap = heap_caps_get_free_size(MALLOC_CAP_DMA);
 
-    empty_queue = xQueueCreate(2, sizeof(AppBuffer *)); //size of ptrs to bufs
-    full_queue = xQueueCreate(2, sizeof(AppBuffer *)); 
+    empty_queue = xQueueCreate(POOL_SIZE, sizeof(AppBuffer *)); //size of ptrs to bufs
+    full_queue = xQueueCreate(POOL_SIZE, sizeof(AppBuffer *)); 
     
     init_slave_engine_bufs(empty_queue);
+
+
 
 
 }

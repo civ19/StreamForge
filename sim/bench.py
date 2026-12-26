@@ -1,16 +1,48 @@
 from plant import BufferPlant
 from pid import PidController
+from pid import VelocityPidController
+
 import matplotlib.pyplot as plt
 from matplotlib.ticker import MultipleLocator
 
 
+def dump_trace(path="../test_app/main/trace_pid.h",
+               K_p=0.3, K_i=0.05, u_prev=1.0, u_max=4.0, r=4.0, ticks=60):
+    p = BufferPlant(C=8, N0=4, T_d=2, d=1.0, u0=1.0)
+    c = VelocityPidController(r=r, K_p=K_p, K_i=K_i, u_prev=u_prev, T_s=1.0, u_max=u_max)
+
+    ns, us = [], []
+    for _ in range(ticks):
+        n = p.N                       # what the controller reads
+        u = c.update(n)
+        ns.append(n); us.append(u)
+        p.step(u)
+
+    with open(path, "w") as f:
+        f.write("#pragma once\n\n")
+        f.write(f"#define TRACE_LEN {ticks}\n")
+        f.write(f"#define TRACE_KP {K_p}f\n#define TRACE_KI_TS {K_i*1.0}f\n")
+        f.write(f"#define TRACE_U_PREV {u_prev}f\n#define TRACE_U_MAX {u_max}f\n")
+        f.write(f"#define TRACE_R {r}f\n\n")
+        f.write("static const float trace_n[] = {"
+                + ", ".join(f"{v:.6f}f" for v in ns) + "};\n")
+        f.write("static const float trace_u[] = {"
+                + ", ".join(f"{v:.6f}f" for v in us) + "};\n")
+    print(f"wrote {path}: {ticks} samples")
+
+    
 def run_closed(p, ctrl, ticks):
     trace = []
     for k in range(ticks):
         e = ctrl.r - p.N
         u = ctrl.update(p.N)
         N_k = p.step(u)
-        trace.append((k, round(N_k, 3), round(e, 3), round(u, 3), round(ctrl.integral, 2)))
+    
+        #handling vel vs pos ctrl
+        attr = getattr(ctrl, "integral", None)
+        if attr is None:
+            attr = getattr(ctrl, "u_prev", 0.0)
+        trace.append((k, round(N_k, 3), round(e, 3), round(u, 3), round(attr, 2)))
     return trace
 
 
@@ -80,7 +112,33 @@ def test_windup():
     ax.legend(); ax.grid(alpha=0.3)
     plt.tight_layout(); plt.savefig("windup_test.png", dpi=120)
 
+def test_velocity_sweep():
+    #testing velocity controller
+    fig, ax = plt.subplots(figsize=(10,4))
+    
+    traces = {}
+
+    for K_i in [0.0, 0.02, 0.05, 0.1, 0.2]:
+        p = BufferPlant(C=8, N0=4, T_d=2, d=1.0, u0=1.0)
+        r = 4.0
+        e0 = r - p.N 
+        v_ctrl = VelocityPidController(r=r, K_p=0.3, K_i=K_i, T_s=1.0, u_prev=0.0, e_prev=e0, u_max = 4.0)
+        traces[K_i] = run_closed(p, v_ctrl, 100)
+        ax.plot([t[1] for t in traces[K_i]], label=f"Ki={K_i}")
+
+    ax.axhline(4.0, color="k", ls="--", lw=0.8, label="setpoint")
+    ax.xaxis.set_major_locator(MultipleLocator(10))
+    ax.set_xlabel("tick")
+    ax.set_ylabel("N")
+    ax.set_title("Velocity PI Gain Sweep (Kp = 0.3, d = 1.0)")
+    ax.legend()
+    ax.grid(alpha=0.3)
+    plt.tight_layout()
+    plt.savefig("velocity_sweep.png", dpi=120)
+
+
 
 if __name__ == "__main__":
     test_ki_sweep()
-    test_windup()
+    test_velocity_sweep()
+    dump_trace()
