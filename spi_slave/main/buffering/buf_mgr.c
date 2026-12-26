@@ -69,7 +69,7 @@ pkt_result_t process_received_packet(AppBuffer *finished_buf, bool *synced) {
     uint16_t actual_crc = esp_rom_crc16_le(0, finished_buf->rx_buf, DATA_SIZE);
 
     if(exp_crc != actual_crc) {
-        mutex_log('W', TAG, "CRC - Malformed packet detected! Dropping frame.");
+       // mutex_log('W', TAG, "CRC - Malformed packet detected! Dropping frame.");
         memset(finished_buf->rx_buf, 0x00, PKT_SIZE);
         memset(finished_buf->tx_buf, 0x00, PKT_SIZE);
         p_stats.crc_malf++;
@@ -85,7 +85,7 @@ pkt_result_t process_received_packet(AppBuffer *finished_buf, bool *synced) {
     if((*synced) == false) {
         exp_seq = received_seq;
         *synced = true; 
-        mutex_log('I', TAG, "First packet caught! Synced sequence marker.");
+      //  mutex_log('I', TAG, "First packet caught! Synced sequence marker.");
     }
 
     if(received_seq != exp_seq) {
@@ -124,7 +124,7 @@ void consumer_task(void *pv) {
     while(test_dur - esp_timer_get_time() > 0) {
 
     
-        mutex_log('I', TAG, "Ownership to CPU. Clearing bufs.");
+       // mutex_log('I', TAG, "Ownership to CPU. Clearing bufs.");
         if(xQueueReceive(full_queue, &finished_buf, pdMS_TO_TICKS(1000))) {
             p_stats.rec++;
             vTaskDelay(pdMS_TO_TICKS(35));
@@ -134,7 +134,7 @@ void consumer_task(void *pv) {
             xQueueSend(empty_queue, &finished_buf, 0); //send it even if it fails so we can continue the pipeline
 
         } else { 
-            mutex_log('E', TAG, "Timeout failed. No new buffer on time to CPU. Continuing pipeline...");
+           // mutex_log('E', TAG, "Timeout failed. No new buffer on time to CPU. Continuing pipeline...");
             p_stats.pkt_timeout++;
         }
     }
