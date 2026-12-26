@@ -34,7 +34,7 @@ MASTER_CHIP = esp32
 SLAVE_CHIP = esp32s3
 
 .PHONY: mon-slave mon-master mon-test flash-master flash-slave flash-test build-master build-slave build-test build clean-master clean-slave clean-test clean
-.PHONY: sweep-ki sweep-vel intern test-bench
+.PHONY: sweep-ki sweep-vel intern test-bench menu-master menu-slave menu-test
 
 #overarching targets involving both master and slave
 all: build
@@ -60,9 +60,14 @@ set-targets:
 	$(IDF) -C $(SLAVE_DIR) set-target $(SLAVE_CHIP)
 
 #utility
-menuconf:
-	$(IDF) menuconfig
-	
+menu-master:
+	$(IDF) -C $(MASTER_DIR) menuconfig
+
+menu-slave:
+	$(IDF) -C $(SLAVE_DIR) menuconfig
+
+menu-test:
+	$(IDF) -C $(TEST_DIR) menuconfig
 #spi master
 mon-master: 
 	$(IDF) -C $(MASTER_DIR) -p $(PORT_MASTER) flash monitor
