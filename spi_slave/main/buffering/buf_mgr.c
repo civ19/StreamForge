@@ -18,7 +18,6 @@
 #include <stddef.h>
 #include "pid_defs.h"
 
-#define STRESS_TEST_BOUNDED   0     /*1 => old 30s stress run */
 
 static const char* TAG = "BUFFERING";
 
@@ -89,10 +88,7 @@ pkt_result_t process_received_packet(AppBuffer *finished_buf, bool *synced) {
     }
 
     if(received_seq != exp_seq) {
-        if(xSemaphoreTake(printMutex, portMAX_DELAY)) {
-            ESP_LOGW(TAG, "Sequences Malform[DMA]! Expected Seq %d but got %d. Attempting resync...", exp_seq, received_seq);   
-            xSemaphoreGive(printMutex);
-        }
+        mutex_log('W', TAG, "Sequences Malform! Expected %d got %d", exp_seq, received_seq);
         
         exp_seq = received_seq;
         valid = false;

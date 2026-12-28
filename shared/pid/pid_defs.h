@@ -11,6 +11,8 @@
    no includes, no ESP headers — safe for host tests.
    =========================================================================== */
 
+/* ---stress test macro ---*/
+#define STRESS_TEST_BOUNDED 0 
 /* ---- plant shape ---------------------------------------------------------- */
 #define PKT_SIZE    16      /* bytes per frame   */
 #define DATA_SIZE (PKT_SIZE - 2)   /* CRC covers all but the last 2   */

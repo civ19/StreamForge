@@ -4,11 +4,12 @@
 Usage:  python plot_hw_trace.py trace.txt
 """
 import sys
-import matplotlib.pyplot as plt
 
-def _val(field):
-    """' N: 4' -> '4'; tolerates a missing label"""
-    return field.split(":", 1)[-1].strip()
+try:
+    import matplotlib.pyplot as plt
+except ImportError:
+    sys.exit(f"matplotlib not installed for {sys.executable}\n"
+             f"  run:  {sys.executable} -m pip install matplotlib")
 
 def parse(path):
     rows = []

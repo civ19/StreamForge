@@ -42,6 +42,11 @@ void pid_control_task(void *pv) {
     printf("t_n,N_k,u_k,pace_cmd,pace_seen,delta_d\n");
     for(;;) {        
         uint32_t N_k = get_pipeline_occupancy();
+        static uint32_t hwm_n = 0;
+        if (++hwm_n >= 100) {
+            hwm_n = 0;
+            printf("# hwm pid=%u\n", (unsigned)uxTaskGetStackHighWaterMark(NULL));
+        }
         
         //if the link isnt actually active, dont integrate. keep at eq until we link
         if(ctx->pace_seen == 0) {

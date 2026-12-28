@@ -33,7 +33,7 @@ TEST_TARGET ?= $(PORT_SLAVE)
 MASTER_CHIP = esp32
 SLAVE_CHIP = esp32s3
 
-CAPTURE ?= trace.txt
+CAPTURE_FILE ?= trace.txt
 
 .PHONY: mon-slave mon-master mon-test flash-master flash-slave flash-test build-master build-slave build-test build clean-master clean-slave clean-test clean
 .PHONY: sweep-ki sweep-vel intern test-bench menu-master menu-slave menu-test log-slave
@@ -45,16 +45,22 @@ build: build-master build-slave build-test
 
 clean: clean-master clean-slave clean-test
 
+export PYTHONUNBUFFERED := 1
 
-
-
-# capture-slave: dump monitor output to a file (no live view; Ctrl+] to quit)
+#log captures
 capture-slave:
-	$(IDF) -C $(SLAVE_DIR) -p $(PORT_SLAVE) monitor > $(CAPTURE) 2>&1
+	-$(IDF) -C $(SLAVE_DIR) -p $(PORT_SLAVE) monitor > $(CAPTURE_FILE) 2>&1
 
 capture-master:
-	$(IDF) -C $(MASTER_DIR) -p $(PORT_MASTER) monitor > $(CAPTURE)
+	$(IDF) -C $(MASTER_DIR) -p $(PORT_MASTER) monitor > $(CAPTURE_FILE)
 
+trace:
+	cd sim && python plot_hw_trace.py ..\$(CAPTURE_FILE)
+
+trace-open:
+	cmd /c start "" sim\hw_trace.png
+
+#sim
 sweep-ki:
 	cmd /c start "" sim\sweep_ki.png
 
