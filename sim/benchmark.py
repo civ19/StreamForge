@@ -13,6 +13,26 @@ TS_MS      = 10       # control period
 BAND       = 1   # tolerance = 1 buffer (quantisation floor)
 STACK_ALLOC = 6144
 
+def echo_lag(rows, max_lag=16, half_win_ms=600):
+    """Best-fit lag (samples) between cmd and seen, using only windows
+    around cmd transitions — elsewhere cmd is constant and the fit is flat."""
+    trans = [rows[k]["t"] for k in range(1, len(rows))
+             if rows[k]["cmd"] != rows[k - 1]["cmd"]]
+    if not trans:
+        return 0, {}
+    seg = [r for r in rows
+           if any(t - half_win_ms <= r["t"] <= t + half_win_ms for t in trans)]
+    if len(seg) < max_lag * 2:
+        return 0, {}
+
+    scores = {}
+    for L in range(max_lag):
+        m = sum(1 for k in range(L, len(seg)) if seg[k]["seen"] == seg[k - L]["cmd"])
+        scores[L] = 100.0 * m / (len(seg) - L)
+
+    lag = max(scores, key=scores.get)
+    return lag, scores
+
 def metrics(rows):
     n = len(rows)
     dur_s = (rows[-1]["t"] - rows[0]["t"]) / 1000.0
@@ -24,13 +44,16 @@ def metrics(rows):
     tail = [r for r in rows if r["t"] > rows[-1]["t"] - 20000]
     sse = sum(r["N"] for r in tail) / len(tail) - R
 
-    #settling: first index after which |N-R| <= BAND forever
-    idx = 0
-    for k in range(n - 1, -1, -1):
-        if abs(N[k] - R) > BAND:
-            idx = k + 1
+    # settling: from boot only (exclude the disturbance window), and to
+    # exactly r — with an integer measurement a ±1 band is trivially met.
+    BOOT_WIN_MS = 10000
+    last_off = -1
+    for i, r in enumerate(rows):
+        if r["t"] - rows[0]["t"] >= BOOT_WIN_MS:
             break
-    settle_s = (rows[idx]["t"] - rows[0]["t"]) / 1000.0
+        if N[i] != R:
+            last_off = i
+    settle_s = ((rows[last_off + 1]["t"] - rows[0]["t"]) / 1000.0) if last_off >= 0 else 0.0
 
     # overshoot during the first 5 s
     head = [r["N"] for r in rows if r["t"] - rows[0]["t"] < 5000]
@@ -54,12 +77,8 @@ def metrics(rows):
           sum(1 for c in cmd if c <= 5 or c >= 80)
 
     #echo lag: at which L does seen[k] best match cmd[k-L]?
-    lag, best = 0, -1.0
-    for L in range(0, 16):
-        m = sum(1 for k in range(L, n) if rows[k]["seen"] == rows[k - L]["cmd"])
-        rate = m / (n - L)
-        if rate > best: best, lag = rate, L
-
+    lag, scores = echo_lag(rows)
+    
     return {
         "samples": n,
         "duration_s": round(dur_s, 1),
@@ -77,7 +96,8 @@ def metrics(rows):
         "saturation_samples": sat,
         "echo_lag_samples": lag,
         "echo_lag_ms": lag * TS_MS,
-        "echo_match_pct": round(best * 100, 1),
+        "echo_match_pct": round(scores.get(lag, 0.0), 1),
+        "echo_scores": {k: round(v, 1) for k, v in scores.items()},
     }
 
 if __name__ == "__main__":

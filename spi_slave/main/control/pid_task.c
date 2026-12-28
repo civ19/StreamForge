@@ -30,7 +30,6 @@ void pid_control_task(void *pv) {
     assert(ctx != NULL);
     static pid_ctrl_t s_pid;
 
-
     //pid ctrl config
     pid_init(&s_pid, K_P, KI_TS, 0.0f, /*u_prev: 35 is the delay d*/(float)TS_MS/CONSUMER_DELAY_MS, U_MAX, R);
 
@@ -40,12 +39,30 @@ void pid_control_task(void *pv) {
     bool link_active = false;
 
     printf("t_n,N_k,u_k,pace_cmd,pace_seen,delta_d\n");
+
     for(;;) {        
         uint32_t N_k = get_pipeline_occupancy();
         static uint32_t hwm_n = 0;
         if (++hwm_n >= 100) {
             hwm_n = 0;
-            printf("# hwm pid=%u\n", (unsigned)uxTaskGetStackHighWaterMark(NULL));
+            printf("#hwm pid=%u\n", (unsigned)uxTaskGetStackHighWaterMark(NULL));
+        }
+
+        //heap every 10s
+        static uint32_t heap = 0;
+        if(++heap >= 1000) {
+            heap = 0;
+            printf("#heap,%u\n", (unsigned)heap_caps_get_free_size(MALLOC_CAP_DMA));
+        }
+
+        //pipeline stats every 10s
+        static uint32_t stat_n = 0;
+        if(++stat_n >= 1000) {
+            stat_n=0;
+            pipeline_stats_t st;
+            get_pipeline_stats(&st);
+            printf("#stats,%" PRId64 ",%" PRId64 ",%" PRId64 ",%" PRId64 ",%" PRId64 ",%" PRId64 "\n",
+           st.rec, st.valid, st.seq_err, st.magic_malf, st.crc_malf, st.pkt_timeout);
         }
         
         //if the link isnt actually active, dont integrate. keep at eq until we link
