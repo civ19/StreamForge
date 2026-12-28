@@ -34,7 +34,7 @@ MASTER_CHIP = esp32
 SLAVE_CHIP = esp32s3
 
 .PHONY: mon-slave mon-master mon-test flash-master flash-slave flash-test build-master build-slave build-test build clean-master clean-slave clean-test clean
-.PHONY: sweep-ki sweep-vel intern test-bench menu-master menu-slave menu-test
+.PHONY: sweep-ki sweep-vel intern test-bench menu-master menu-slave menu-test log-slave
 
 #overarching targets involving both master and slave
 all: build
@@ -42,6 +42,8 @@ all: build
 build: build-master build-slave build-test
 
 clean: clean-master clean-slave clean-test
+
+
 
 sweep-ki:
 	cmd /c start "" sim\sweep_ki.png
@@ -57,6 +59,9 @@ test-bench:
 
 set-targets:
 	$(IDF) -C $(MASTER_DIR) set-target $(MASTER_CHIP)
+
+log-slave: flash-slave
+	$(IDF) -C $(SLAVE_DIR) -p $(PORT_SLAVE) monitor | powershell -NoProfile -Command "$$input | Tee-Object -FilePath sim/hw_run.csv"
 	$(IDF) -C $(SLAVE_DIR) set-target $(SLAVE_CHIP)
 
 #utility

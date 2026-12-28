@@ -105,7 +105,7 @@ esp_err_t scale_buf_alloc(uint8_t** tx_buf, uint8_t** rx_buf, size_t n_bufs, siz
 void master_transmit_task(void *pv) { 
 
     
-    static uint32_t pace_ms = 255; //current T_s
+    uint32_t pace_ms = 255; //current T_s
     int64_t t_loop_start = esp_timer_get_time(); //timestamp for when master actually starts
 
 
@@ -143,10 +143,7 @@ void master_transmit_task(void *pv) {
         i++;
         val++; //seq 
         
-        //echo pace to slave
-        if(pace_ms != 20 && (esp_timer_get_time() - t_loop_start) > 3000000) { //only run 20 ms after
-            pace_ms = 20;
-        }
+    
         tx_data[PKT_PACE_IDX] = (uint8_t)pace_ms;  //store pace
 
         uint16_t crc_val = esp_rom_crc16_le(0, tx_data, PKT_SIZE - 2);

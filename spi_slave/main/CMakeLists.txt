@@ -4,6 +4,7 @@ idf_component_register(SRCS "main.c"
                             "buffering/buf_mgr.c"
                             "../../shared/utils/forge_log.c"
                             "../../shared/utils/dma_mgr.c"
+                            "../../shared/pid/pid.c"
                         
                     INCLUDE_DIRS "."
                                  "spi_slave_pipeline"

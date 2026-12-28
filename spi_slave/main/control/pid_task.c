@@ -7,14 +7,26 @@
 #include "freertos/task.h"
 #include "esp_timer.h"
 #include <stdio.h>
-#include <inttypes.h>
+
 
 #define TS_MS 10
 
-#define K_P 0.10f
-#define KI_TS 0.01f
+#define K_P   0.04f
+#define KI_TS 0.0015f
+
 #define U_MAX 2.0f
 #define R 4.0f
+
+static uint8_t u_to_pace_ms(float u) {
+    //turn u to pace ms
+    if(u <= 0.0f) return 255;  //return slowest rate we can do if u is at an impossible value 
+    float ms = (float)TS_MS/u;
+    //clamping ms
+    if(ms < 1.0f) ms = 1.0f;
+    if(ms > 255) ms = 255.0f;
+
+    return (uint8_t)(ms + 0.5f); //rounding otherwise itll truncate
+}
 
 void pid_control_task(void *pv) {
     pipeline_ctx_t *ctx = (pipeline_ctx_t *)pv;
@@ -43,7 +55,7 @@ void pid_control_task(void *pv) {
         d_prev = done;
 
 
-        printf("%lld,%lu,%.3f,%u,%u,%lu\n",
+        printf("t_ms:%lld, N: %lu, u: %.3f, pace_cmd:%u, pace_seen:%u, d_k: %lu\n",
                 (long long)(esp_timer_get_time()/1000), (unsigned long)N_k, (double)u_k, (unsigned)ctx->pace_cmd, (unsigned)ctx->pace_seen, (unsigned long)d_k);
        
         vTaskDelayUntil(&t_prev, pdMS_TO_TICKS(TS_MS));
@@ -51,17 +63,6 @@ void pid_control_task(void *pv) {
 
     
 
-}
-
-static uint8_t u_to_pace_ms(float u) {
-    //turn u to pace ms
-    if(u <= 0.0f) return 255;  //return slowest rate we can do if u is at an impossible value 
-    float ms = u/(float)TS_MS;
-    //clamping ms
-    if(ms < 1.0f) ms = 1.0f;
-    if(ms > 255) ms = 255.0f;
-
-    return u;    
 }
 
 void pid_recon_task(void *pv) {
