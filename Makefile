@@ -20,6 +20,7 @@ export PATH := $(IDF_ADD_PATHS);$(PATH)
 IDF = "$(IDF_PYTHON)" "$(IDF_PATH)/tools/idf.py"
 
 
+BAUD_RATE ?= 460800
 
 
 PORT_MASTER ?= COM7
@@ -49,7 +50,8 @@ export PYTHONUNBUFFERED := 1
 
 #log captures
 capture-slave:
-	-$(IDF) -C $(SLAVE_DIR) -p $(PORT_SLAVE) monitor > $(CAPTURE_FILE) 2>&1
+	"$(IDF_PYTHON)" sim/capture.py $(PORT_SLAVE) $(BAUD_RATE) $(CAPTURE_FILE)
+
 
 capture-master:
 	$(IDF) -C $(MASTER_DIR) -p $(PORT_MASTER) monitor > $(CAPTURE_FILE)
@@ -59,6 +61,11 @@ trace:
 
 trace-open:
 	cmd /c start "" sim\hw_trace.png
+
+benchmark:
+	cd sim && python benchmark.py "$(abspath $(CAPTURE_FILE))"
+hwm:
+	powershell -NoProfile -Command "Select-String -Path trace.txt -Pattern 'hwm' | Select-Object -Last 5"
 
 #sim
 sweep-ki:
