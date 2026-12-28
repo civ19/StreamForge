@@ -32,14 +32,14 @@ void pid_control_task(void *pv) {
 
 
     //pid ctrl config
-    pid_init(&s_pid, K_P, KI_TS, 0.0f, /*u_prev: 35 is the delay d*/(float)TS_MS/35.0f, U_MAX, R);
+    pid_init(&s_pid, K_P, KI_TS, 0.0f, /*u_prev: 35 is the delay d*/(float)TS_MS/CONSUMER_DELAY_MS, U_MAX, R);
 
     TickType_t t_prev = xTaskGetTickCount(); //timestamp for T_s delay
     uint32_t d_prev = ctx->s_pkts_done;
 
     bool link_active = false;
 
-    printf("t_n,N_k,u_k,pace_cmd,pace_seen,d_k\n");
+    printf("t_n,N_k,u_k,pace_cmd,pace_seen,delta_d\n");
     for(;;) {        
         uint32_t N_k = get_pipeline_occupancy();
         
@@ -67,14 +67,18 @@ void pid_control_task(void *pv) {
         ctx->pace_cmd = u_to_pace_ms(u_k);
 
         //find d_k
-        uint32_t done = ctx->s_pkts_done;
-        uint32_t d_k = done - d_prev;
-        d_prev = done;
+        uint32_t d_k = ctx->s_pkts_done;
+        uint32_t delta_d = d_k - d_prev;
+        d_prev = d_k;
 
 
-        printf("t_ms:%lld, N: %lu, u: %.3f, pace_cmd:%u, pace_seen:%u, d_k: %lu\n",
-                (long long)(esp_timer_get_time()/1000), (unsigned long)N_k, (double)u_k, (unsigned)ctx->pace_cmd, (unsigned)ctx->pace_seen, (unsigned long)d_k);
-       
+        printf("%lld,%lu,%.3f,%u,%u,%lu\n",
+            (long long)(esp_timer_get_time() / 1000),
+            (unsigned long)N_k,
+            (double)u_k,
+            (unsigned)ctx->pace_cmd,
+            (unsigned)ctx->pace_seen,
+            (unsigned long)delta_d);
         vTaskDelayUntil(&t_prev, pdMS_TO_TICKS(TS_MS));
     }
 
@@ -86,7 +90,7 @@ void pid_recon_task(void *pv) {
     pipeline_ctx_t *ctx = (pipeline_ctx_t *)pv;
 
     pid_ctrl_t s_pid;
-    pid_init(&s_pid, K_P, KI_TS, 0.0f, TS_MS, U_MAX, R);
+    pid_init(&s_pid, K_P, KI_TS, 0.0f, (float)TS_MS/CONSUMER_DELAY_MS, U_MAX, R);
 
     uint64_t t_resp_ms = 0; //response time to cmd
     uint64_t t_cmd_switch_ms = 0;

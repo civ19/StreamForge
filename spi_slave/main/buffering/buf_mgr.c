@@ -18,7 +18,7 @@
 #include <stddef.h>
 #include "pid_defs.h"
 
-
+#define STRESS_TEST_BOUNDED   0     /*1 => old 30s stress run */
 
 static const char* TAG = "BUFFERING";
 
@@ -28,7 +28,9 @@ size_t runtime_baseline_heap = 0;
 
 static uint8_t exp_seq = 1;
 
-static const int64_t test_dur = 30000000;
+#if STRESS_TEST_BOUNDED
+    static const int64_t test_dur = 30000000;
+#endif
 
 QueueHandle_t empty_queue = NULL;
 QueueHandle_t full_queue = NULL;
@@ -120,10 +122,12 @@ void consumer_task(void *pv) {
     mutex_log('I', TAG, "Flushing stale buffer tokens on boot...");
     mutex_log('I', TAG, "Pipeline flushed. Starting operational sync.");
 
+#if STRESS_TEST_BOUNDED
     while(test_dur - esp_timer_get_time() > 0) {
-
-    
-       // mutex_log('I', TAG, "Ownership to CPU. Clearing bufs.");
+#else
+    for(;;) {
+#endif
+    // mutex_log('I', TAG, "Ownership to CPU. Clearing bufs.");
         if(xQueueReceive(full_queue, &finished_buf, pdMS_TO_TICKS(1000))) {
             p_stats.rec++;
             vTaskDelay(pdMS_TO_TICKS(CONSUMER_DELAY_MS));
@@ -133,15 +137,17 @@ void consumer_task(void *pv) {
             ctx->s_pkts_done++;
 
         } else { 
-           // mutex_log('E', TAG, "Timeout failed. No new buffer on time to CPU. Continuing pipeline...");
+        // mutex_log('E', TAG, "Timeout failed. No new buffer on time to CPU. Continuing pipeline...");
             p_stats.pkt_timeout++;
         }
     }
+    
 
+#if STRESS_TEST_BOUNDED
     print_stress_results();
 
     vTaskDelete(NULL);
-
+#endif
     
 }
     

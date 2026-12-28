@@ -19,7 +19,7 @@
 #define SCLK GPIO_NUM_18
 #define CS   GPIO_NUM_5
 
-#define PKT_PACE_IDX 2 //pkt to store the idx pace so sklave can see it
+#define VERBOSE_MASTER 0
 
 static const char *TAG = "SPI_MASTER";
 
@@ -160,7 +160,13 @@ void master_transmit_task(void *pv) {
             CHECK_ERR(ret = spi_device_queue_trans(master_handle,&_trans[k], portMAX_DELAY), vTaskDelete(NULL));
             trans_addr[k] = &_trans[k];
         }
-        mutex_log('I', TAG, "All transactions successfully queued. Results incoming...");
+        
+
+        #if VERBOSE_MASTER
+            mutex_log('I', TAG, "All transactions successfully queued...");
+            printf("Transaction buffer %d: ", i+1);
+            ESP_LOG_BUFFER_HEX(TAG, tx_buf[i], packet_size);
+        #endif
 
         for(int i = 0; i<t_n; i++) { //getting reuslt 
             CHECK_ERR(ret = spi_device_get_trans_result(master_handle,&trans_addr[i], portMAX_DELAY), vTaskDelete(NULL));

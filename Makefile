@@ -33,6 +33,8 @@ TEST_TARGET ?= $(PORT_SLAVE)
 MASTER_CHIP = esp32
 SLAVE_CHIP = esp32s3
 
+CAPTURE ?= trace.txt
+
 .PHONY: mon-slave mon-master mon-test flash-master flash-slave flash-test build-master build-slave build-test build clean-master clean-slave clean-test clean
 .PHONY: sweep-ki sweep-vel intern test-bench menu-master menu-slave menu-test log-slave
 
@@ -44,6 +46,14 @@ build: build-master build-slave build-test
 clean: clean-master clean-slave clean-test
 
 
+
+
+# capture-slave: dump monitor output to a file (no live view; Ctrl+] to quit)
+capture-slave:
+	$(IDF) -C $(SLAVE_DIR) -p $(PORT_SLAVE) monitor > $(CAPTURE) 2>&1
+
+capture-master:
+	$(IDF) -C $(MASTER_DIR) -p $(PORT_MASTER) monitor > $(CAPTURE)
 
 sweep-ki:
 	cmd /c start "" sim\sweep_ki.png
@@ -59,10 +69,6 @@ test-bench:
 
 set-targets:
 	$(IDF) -C $(MASTER_DIR) set-target $(MASTER_CHIP)
-
-log-slave: flash-slave
-	$(IDF) -C $(SLAVE_DIR) -p $(PORT_SLAVE) monitor | powershell -NoProfile -Command "$$input | Tee-Object -FilePath sim/hw_run.csv"
-	$(IDF) -C $(SLAVE_DIR) set-target $(SLAVE_CHIP)
 
 #utility
 menu-master:
@@ -88,6 +94,10 @@ build-master:
 
 
 #spi slave
+
+log-slave: 
+	make mon-slave 2>&1 | Tee-Object -FilePath trace.txt
+
 mon-slave: 
 	$(IDF) -C $(SLAVE_DIR) -p $(PORT_SLAVE) flash monitor
 
