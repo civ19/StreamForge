@@ -1,0 +1,15 @@
+{
+  "ignore": {
+    "useGitignore": true,
+    "useDefaultPatterns": true,
+    "customPatterns": [
+      "trace.txt",
+      "**/test_app/main/fff.h",
+      "sdkconfig",
+      "sdkconfig.*",
+      "*.old",
+      "*.ini",
+      "dependencies.lock"
+    ]
+  }
+}

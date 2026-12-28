@@ -4,10 +4,13 @@ sdkconfig.*
 *.old
 *.ini
 
+trace.txt
+
 # Build and IDE folders
 .pio/
 build/
 .idea/
 .vscode/
-test_app/main/fff.h
+**/test_app/main/fff.h
+
 dependencies.lock

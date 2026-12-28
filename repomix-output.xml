@@ -1,10 +1,10 @@
-This file is a merged representation of the entire codebase, combined into a single document by Repomix.
+This file is a merged representation of a subset of the codebase, containing files not matching ignore patterns, combined into a single document by Repomix.
 
 <file_summary>
 This section contains a summary of this file.
 
 <purpose>
-This file contains a packed representation of the entire repository's contents.
+This file contains a packed representation of a subset of the repository's contents that is considered the most important context.
 It is designed to be easily consumable by AI systems for analysis, code review,
 or other automated processes.
 </purpose>
@@ -32,6 +32,7 @@ The content is organized as follows:
 <notes>
 - Some files may have been excluded based on .gitignore rules and Repomix's configuration
 - Binary files are not included in this packed representation. Please refer to the Repository Structure section for a complete list of file paths, including binary files
+- Files matching these patterns are excluded: trace.txt, **/test_app/main/fff.h, sdkconfig, sdkconfig.*, *.old, *.ini, dependencies.lock
 - Files matching patterns in .gitignore are excluded
 - Files matching default ignore patterns are excluded
 - Files are sorted by Git change count (files with more changes are at the bottom)
@@ -101,7 +102,6 @@ test_app/
   main/
     CMakeLists.txt
     fff_globals.c
-    fff.h
     main.c
     test_crc.c
     test_pid.c
@@ -112,8 +112,10 @@ test_app/
   tests.md
 .gitignore
 CMakeLists.txt
+hw_trace.png
 Makefile
 README.md
+repomix.config.json
 StreamForge.code-workspace
 </directory_structure>
 
@@ -213,75 +215,6 @@ extern SemaphoreHandle_t printMutex;
 void mutex_log(char type, const char *tag, const char *format, ...);
 </file>
 
-<file path="sim/plot_hw_trace.py">
-#!/usr/bin/env python3
-"""Parse an ESP-IDF monitor capture and plot the closed-loop trace.
-
-Usage:  python plot_hw_trace.py trace.txt
-"""
-import sys
-import matplotlib.pyplot as plt
-
-def _val(field):
-    """' N: 4' -> '4'; tolerates a missing label"""
-    return field.split(":", 1)[-1].strip()
-
-def parse(path):
-    rows = []
-
-    for line in open(path, errors="ignore"):
-        if "t_ms:" not in line:                 # skips boot logs, blank lines
-            continue
-        parts = line.split("t_ms:", 1)[1].split(",")   # drops ANSI prefix + label
-        if len(parts) < 6:
-            continue
-        try:
-            rows.append({
-                "t":    int(parts[0].strip()),   # no label — value is already bare
-                "N":    int(_val(parts[1])),
-                "u":    float(_val(parts[2])),
-                "cmd":  int(_val(parts[3])),
-                "seen": int(_val(parts[4])),
-                "dk":   int(_val(parts[5])),
-            })
-        except (IndexError, ValueError):
-            continue
-    return rows
-
-def main():
-    path = sys.argv[1] if len(sys.argv) > 1 else "trace.txt"
-    rows = parse(path)
-    if not rows:
-        print(f"no rows parsed from {path}")
-        return
-
-    t0 = rows[0]["t"]
-    t  = [(r["t"] - t0) / 1000.0 for r in rows]     # seconds
-
-    fig, (a1, a2, a3) = plt.subplots(3, 1, sharex=True, figsize=(10, 7))
-
-    a1.plot(t, [r["N"] for r in rows])
-    a1.axhline(4.0, color="k", ls="--", lw=0.8, label="setpoint r=4")
-    a1.set_ylabel("N (buffers)")
-    a1.legend(); a1.grid(alpha=0.3)
-
-    a2.plot(t, [r["cmd"] for r in rows], label="pace_cmd")
-    a2.plot(t, [r["seen"] for r in rows], label="pace_seen", alpha=0.7)
-    a2.set_ylabel("pace (ms)"); a2.legend(); a2.grid(alpha=0.3)
-
-    a3.plot(t, [r["u"] for r in rows])
-    a3.axhline(0.286, color="k", ls="--", lw=0.8, label="d = 28.6 pkt/s")
-    a3.set_ylabel("u (arrivals/tick)"); a3.set_xlabel("time (s)")
-    a3.legend(); a3.grid(alpha=0.3)
-
-    plt.tight_layout()
-    plt.savefig("hw_trace.png", dpi=120)
-    print(f"{len(rows)} rows -> hw_trace.png")
-
-if __name__ == "__main__":
-    main()
-</file>
-
 <file path="spi_master/CMakeLists.txt">
 cmake_minimum_required(VERSION 3.16)
 
@@ -297,72 +230,26 @@ include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 project(spi_slave)
 </file>
 
-<file path="docs/diagrams/placeholder.txt">
-
+<file path="repomix.config.json">
+{
+  "ignore": {
+    "useGitignore": true,
+    "useDefaultPatterns": true,
+    "customPatterns": [
+      "trace.txt",
+      "**/test_app/main/fff.h",
+      "sdkconfig",
+      "sdkconfig.*",
+      "*.old",
+      "*.ini",
+      "dependencies.lock"
+    ]
+  }
+}
 </file>
 
-<file path="shared/pid/pid_defs.h">
-#pragma once
+<file path="docs/diagrams/placeholder.txt">
 
-/* ===========================================================================
-   StreamForge v1.3.0 — closed-loop definition.
-
-   Every number here is coupled. Change ONE and the chain below moves:
-       CONSUMER_DELAY_MS -> d -> steady-state pace -> loop delay
-       -> K_max -> K_P -> quantisation floor -> LSBs per buffer
-
-   Re-derive the chain if you touch anything. Pure preprocessor header:
-   no includes, no ESP headers — safe for host tests.
-   =========================================================================== */
-
-/* ---- plant shape ---------------------------------------------------------- */
-#define PKT_SIZE    16      /* bytes per frame   */
-#define DATA_SIZE (PKT_SIZE - 2)   /* CRC covers all but the last 2   */
-#define PKT_PACE_IDX   2       /* payload byte carrying the pace command */
-
-#define POOL_SIZE  8       /* C — ceiling of N  */
-#define PRIME_COUNT 2       /* buffers pre-armed into DMA — floor of N   */
-
-/* ---- control loop -------------------------------------------------------- */
-#define TS_MS               10      /* T_s — control period (100 Hz)             */
-#define R        ((float)POOL_SIZE / 2.0f)   /* r = 4.0, interior  */
-
-/* ---- actuator rails ------------------------------------------------------
-   FAST: bounded by OS overhead. vTaskDelay(1) doesnt deliver 1 ms
-   SLOW: must exceed the load, or N saturates at the ceiling.
-   Both are gain-design decisions, not transport limits.                    */
-#define PACE_FASTEST_MS     5
-#define PACE_SLOWEST_MS     80
-#define U_MAX               ((float)TS_MS / PACE_FASTEST_MS)   /* 2.0  /tick   */
-#define U_MIN               ((float)TS_MS / PACE_SLOWEST_MS)   /* 0.125 /tick  */
-
-/* ---- disturbance ---------------------------------------------------------
-   The consumer's service time. THE throughput limiter.
-   d = 1000 / CONSUMER_DELAY_MS = 28.6 pkt/s = 0.286 arrivals/tick.
-   Chosen so the steady-state pace (35 ms) sits >= 2x above the quantisation
-   floor sqrt(TS_MS / K_P) = 16 ms -> ~5 LSBs per buffer of error.          */
-#define CONSUMER_DELAY_MS   35
-#define PACE_BOOT_MS        CONSUMER_DELAY_MS   /* master's boot default       */
-
-/* ---- gains ---------------------------------------------------------------
-   K_max = 2 sin(pi / (2(2d-1))), and worst-case d approx 20 ticks (slow rail) -> 0.08
-   K_P = 0.04 is ~50% of the worst-case ceiling.                          */
-#define K_P                 0.04f
-#define KI_TS               0.0015f     /* Ki * Ts, precomputed               */
-
-/* ---- compile-time contract ----------------------------------------------- */
-#if (POOL_SIZE < 4)
-#  error "POOL_SIZE must be >= 4 for an interior setpoint"
-#endif
-#if (PRIME_COUNT >= POOL_SIZE / 2)
-#  error "PRIME_COUNT must be < POOL_SIZE/2, or the setpoint is unreachable"
-#endif
-#if (PACE_FASTEST_MS >= PACE_SLOWEST_MS)
-#  error "actuator rails inverted"
-#endif
-#if (CONSUMER_DELAY_MS > PACE_SLOWEST_MS)
-#  error "CONSUMER_DELAY_MS exceeds PACE_SLOWEST_MS — the load cannot be matched"
-#endif
 </file>
 
 <file path="shared/utils/dma_mgr.c">
@@ -548,6 +435,139 @@ cmake_minimum_required(VERSION 3.16)
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 project(StreamForge)
+</file>
+
+<file path="shared/pid/pid_defs.h">
+#pragma once
+
+/* ===========================================================================
+   StreamForge v1.3.0 — closed-loop definition.
+
+   Every number here is coupled. Change ONE and the chain below moves:
+       CONSUMER_DELAY_MS -> d -> steady-state pace -> loop delay
+       -> K_max -> K_P -> quantisation floor -> LSBs per buffer
+
+   Re-derive the chain if you touch anything. Pure preprocessor header:
+   no includes, no ESP headers — safe for host tests.
+   =========================================================================== */
+
+/* ---stress test macro ---*/
+#define STRESS_TEST_BOUNDED 0 
+/* ---- plant shape ---------------------------------------------------------- */
+#define PKT_SIZE    16      /* bytes per frame   */
+#define DATA_SIZE (PKT_SIZE - 2)   /* CRC covers all but the last 2   */
+#define PKT_PACE_IDX   2       /* payload byte carrying the pace command */
+
+#define POOL_SIZE  8       /* C — ceiling of N  */
+#define PRIME_COUNT 2       /* buffers pre-armed into DMA — floor of N   */
+
+/* ---- control loop -------------------------------------------------------- */
+#define TS_MS               10      /* T_s — control period (100 Hz)             */
+#define R        ((float)POOL_SIZE / 2.0f)   /* r = 4.0, interior  */
+
+/* ---- actuator rails ------------------------------------------------------
+   FAST: bounded by OS overhead. vTaskDelay(1) doesnt deliver 1 ms
+   SLOW: must exceed the load, or N saturates at the ceiling.
+   Both are gain-design decisions, not transport limits.                    */
+#define PACE_FASTEST_MS     5
+#define PACE_SLOWEST_MS     80
+#define U_MAX               ((float)TS_MS / PACE_FASTEST_MS)   /* 2.0  /tick   */
+#define U_MIN               ((float)TS_MS / PACE_SLOWEST_MS)   /* 0.125 /tick  */
+
+/* ---- disturbance ---------------------------------------------------------
+   The consumer's service time. THE throughput limiter.
+   d = 1000 / CONSUMER_DELAY_MS = 28.6 pkt/s = 0.286 arrivals/tick.
+   Chosen so the steady-state pace (35 ms) sits >= 2x above the quantisation
+   floor sqrt(TS_MS / K_P) = 16 ms -> ~5 LSBs per buffer of error.          */
+#define CONSUMER_DELAY_MS   35
+#define PACE_BOOT_MS        CONSUMER_DELAY_MS   /* master's boot default       */
+
+/* ---- gains ---------------------------------------------------------------
+   K_max = 2 sin(pi / (2(2d-1))), and worst-case d approx 20 ticks (slow rail) -> 0.08
+   K_P = 0.04 is ~50% of the worst-case ceiling.                          */
+#define K_P                 0.04f
+#define KI_TS               0.0015f     /* Ki * Ts, precomputed               */
+
+/* ---- compile-time contract ----------------------------------------------- */
+#if (POOL_SIZE < 4)
+#  error "POOL_SIZE must be >= 4 for an interior setpoint"
+#endif
+#if (PRIME_COUNT >= POOL_SIZE / 2)
+#  error "PRIME_COUNT must be < POOL_SIZE/2, or the setpoint is unreachable"
+#endif
+#if (PACE_FASTEST_MS >= PACE_SLOWEST_MS)
+#  error "actuator rails inverted"
+#endif
+#if (CONSUMER_DELAY_MS > PACE_SLOWEST_MS)
+#  error "CONSUMER_DELAY_MS exceeds PACE_SLOWEST_MS — the load cannot be matched"
+#endif
+</file>
+
+<file path="sim/plot_hw_trace.py">
+#!/usr/bin/env python3
+"""Parse an ESP-IDF monitor capture and plot the closed-loop trace.
+
+Usage:  python plot_hw_trace.py trace.txt
+"""
+import sys
+
+try:
+    import matplotlib.pyplot as plt
+except ImportError:
+    sys.exit(f"matplotlib not installed for {sys.executable}\n"
+             f"  run:  {sys.executable} -m pip install matplotlib")
+
+def parse(path):
+    rows = []
+    for line in open(path, errors="ignore"):
+        parts = line.strip().split(",")
+        if len(parts) != 6:
+            continue
+        try:
+            rows.append({
+                "t":    int(parts[0]),
+                "N":    int(parts[1]),
+                "u":    float(parts[2]),
+                "cmd":  int(parts[3]),
+                "seen": int(parts[4]),
+                "dk":   int(parts[5]),
+            })
+        except ValueError:
+            continue          # header, boot logs, spliced lines
+    return rows
+
+def main():
+    path = sys.argv[1] if len(sys.argv) > 1 else "trace.txt"
+    rows = parse(path)
+    if not rows:
+        print(f"no rows parsed from {path}")
+        return
+
+    t0 = rows[0]["t"]
+    t  = [(r["t"] - t0) / 1000.0 for r in rows]     # seconds
+
+    fig, (a1, a2, a3) = plt.subplots(3, 1, sharex=True, figsize=(10, 7))
+
+    a1.plot(t, [r["N"] for r in rows])
+    a1.axhline(4.0, color="k", ls="--", lw=0.8, label="setpoint r=4")
+    a1.set_ylabel("N (buffers)")
+    a1.legend(); a1.grid(alpha=0.3)
+
+    a2.plot(t, [r["cmd"] for r in rows], label="pace_cmd")
+    a2.plot(t, [r["seen"] for r in rows], label="pace_seen", alpha=0.7)
+    a2.set_ylabel("pace (ms)"); a2.legend(); a2.grid(alpha=0.3)
+
+    a3.plot(t, [r["u"] for r in rows])
+    a3.axhline(0.286, color="k", ls="--", lw=0.8, label="d = 28.6 pkt/s")
+    a3.set_ylabel("u (arrivals/tick)"); a3.set_xlabel("time (s)")
+    a3.legend(); a3.grid(alpha=0.3)
+
+    plt.tight_layout()
+    plt.savefig("hw_trace.png", dpi=120)
+    print(f"{len(rows)} rows -> hw_trace.png")
+
+if __name__ == "__main__":
+    main()
 </file>
 
 <file path="spi_master/sdkconfig.defaults">
@@ -1002,6 +1022,43 @@ idf_component_register(SRCS "main.c"
                     )
 </file>
 
+<file path="spi_slave/main/buffering/buf_mgr.h">
+#pragma once
+
+#include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
+#include "app_types.h"
+#include <stdint.h>
+
+extern QueueHandle_t empty_queue;
+extern QueueHandle_t full_queue;
+
+extern volatile uint8_t s_pace_seen;
+extern volatile uint32_t s_pkt_cnt;
+
+typedef struct {
+    uint64_t rec, valid, seq_err, pkt_timeout, crc_malf, magic_malf;
+} pipeline_stats_t;
+
+typedef enum {
+    PKT_OK = 0,
+    PKT_MALF_MAGIC,
+    PKT_MALF_CRC,
+    PKT_SEQ_BREAK,
+    PKT_NULL,
+    PKT_TIMEOUT,
+} pkt_result_t;
+
+void get_pipeline_stats(pipeline_stats_t *out);
+void reset_pipeline_stats(void);
+uint32_t get_pipeline_occupancy(void);
+
+pkt_result_t process_received_packet(AppBuffer *finished_buf, bool *synced);
+void consumer_task(void* pv);
+void buf_setup(void);
+void print_stress_results(void);
+</file>
+
 <file path="spi_master/main/spi_master_pipeline/spi_master.c">
 #include "spi_master.h"
 
@@ -1200,47 +1257,6 @@ void master_transmit_task(void *pv) {
 
     
 }
-</file>
-
-<file path="test_app/main/fff.h">
-
-</file>
-
-<file path="spi_slave/main/buffering/buf_mgr.h">
-#pragma once
-
-#include "freertos/FreeRTOS.h"
-#include "freertos/queue.h"
-#include "app_types.h"
-#include <stdint.h>
-
-extern QueueHandle_t empty_queue;
-extern QueueHandle_t full_queue;
-
-extern volatile uint8_t s_pace_seen;
-extern volatile uint32_t s_pkt_cnt;
-
-typedef struct {
-    uint64_t rec, valid, seq_err, pkt_timeout, crc_malf, magic_malf;
-} pipeline_stats_t;
-
-typedef enum {
-    PKT_OK = 0,
-    PKT_MALF_MAGIC,
-    PKT_MALF_CRC,
-    PKT_SEQ_BREAK,
-    PKT_NULL,
-    PKT_TIMEOUT,
-} pkt_result_t;
-
-void get_pipeline_stats(pipeline_stats_t *out);
-void reset_pipeline_stats(void);
-uint32_t get_pipeline_occupancy(void);
-
-pkt_result_t process_received_packet(AppBuffer *finished_buf, bool *synced);
-void consumer_task(void* pv);
-void buf_setup(void);
-void print_stress_results(void);
 </file>
 
 <file path="spi_slave/main/CMakeLists.txt">
@@ -2112,296 +2128,6 @@ void test_wrong_seq_gets_dropped(void)
 }
 </file>
 
-<file path="spi_slave/main/control/pid_task.c">
-#include "pid_task.h"
-#include "buf_mgr.h"
-#include "app_types.h"
-#include "pid.h"
-#include "pid_defs.h"
-
-#include "freertos/FreeRTOS.h"
-#include "freertos/task.h"
-#include "esp_timer.h"
-#include <stdio.h>
-
-
-
-static uint8_t u_to_pace_ms(float u) {
-    //turn u to pace ms. and clampiung u
-    if(u <= 0.0f) return (uint8_t)PACE_SLOWEST_MS;  //return slowest rate we can do if u is at an impossible value 
-    if(u>= U_MAX) return (uint8_t)PACE_FASTEST_MS; 
-
-    float ms = (float)TS_MS/u;
-    //clamping ms
-    if(ms < PACE_FASTEST_MS) ms = PACE_FASTEST_MS; //if too fast
-    if(ms > PACE_SLOWEST_MS) ms = PACE_SLOWEST_MS; //if too slow
-    
-
-    return (uint8_t)(ms + 0.5f); //rounding otherwise itll truncate
-}
-
-void pid_control_task(void *pv) {
-    pipeline_ctx_t *ctx = (pipeline_ctx_t *)pv;
-    assert(ctx != NULL);
-    static pid_ctrl_t s_pid;
-
-
-    //pid ctrl config
-    pid_init(&s_pid, K_P, KI_TS, 0.0f, /*u_prev: 35 is the delay d*/(float)TS_MS/35.0f, U_MAX, R);
-
-    TickType_t t_prev = xTaskGetTickCount(); //timestamp for T_s delay
-    uint32_t d_prev = ctx->s_pkts_done;
-
-    bool link_active = false;
-
-    printf("t_n,N_k,u_k,pace_cmd,pace_seen,delta_d\n");
-    for(;;) {        
-        uint32_t N_k = get_pipeline_occupancy();
-        
-        //if the link isnt actually active, dont integrate. keep at eq until we link
-        if(ctx->pace_seen == 0) {
-            ctx->pace_cmd = 35;
-            d_prev = ctx->s_pkts_done;
-            vTaskDelayUntil(&t_prev, pdMS_TO_TICKS(TS_MS));
-
-            continue; //ch4ecking again next sample
-        }
-
-        //ONLY integrating when active
-        if(!link_active) {
-            seed_pid(&s_pid, R - (float)N_k); //e_prev should be 0 
-            //finding u0
-            float u0 = (float)TS_MS/(float)ctx->pace_seen;
-            s_pid.u_prev = u0;
-
-            link_active = true;
-        }
-
-        //set pace cmd by finding u
-        float u_k = pid_update(&s_pid, (float)N_k);
-        ctx->pace_cmd = u_to_pace_ms(u_k);
-
-        //find d_k
-        uint32_t d_k = ctx->s_pkts_done;
-        uint32_t delta_d = d_k - d_prev;
-        d_prev = d_k;
-
-
-        printf("%lld,%lu,%.3f,%u,%u,%lu\n",
-            (long long)(esp_timer_get_time() / 1000),
-            (unsigned long)N_k,
-            (double)u_k,
-            (unsigned)ctx->pace_cmd,
-            (unsigned)ctx->pace_seen,
-            (unsigned long)delta_d);
-        vTaskDelayUntil(&t_prev, pdMS_TO_TICKS(TS_MS));
-    }
-
-    
-
-}
-
-void pid_recon_task(void *pv) {
-    pipeline_ctx_t *ctx = (pipeline_ctx_t *)pv;
-
-    pid_ctrl_t s_pid;
-    pid_init(&s_pid, K_P, KI_TS, 0.0f, TS_MS, U_MAX, R);
-
-    uint64_t t_resp_ms = 0; //response time to cmd
-    uint64_t t_cmd_switch_ms = 0;
-
-    uint32_t N_prev = 2; //primed floor
-    TickType_t last = xTaskGetTickCount();
-    uint32_t pkts_prev = 0;
-
-    uint32_t done_prev = 0;
-    
-
-    printf("t_ms,N,pace_seen,pkts\n"); //csv header
-
-    for(;;) {
-        uint64_t now_ms = esp_timer_get_time()/1000;
-
-        //find last packets
-        uint32_t N_k = get_pipeline_occupancy(); 
-        uint32_t pkts_total = ctx->pkts_total;
-        uint8_t curr_pace = ctx->pace_seen; //current pace
-        //as soon as t_pace switches to 20 we log the timestamp
-        if(t_cmd_switch_ms == 0 && curr_pace == 20) t_cmd_switch_ms = now_ms;
-
-        uint32_t delta_pkts = pkts_total - pkts_prev;
-        pkts_prev = pkts_total; //updating last
-
-
-        //first time n goes above baseline but saturating
-        if(t_cmd_switch_ms != 0 && t_resp_ms == 0 && N_k > N_prev && N_k > 3) {
-            t_resp_ms = now_ms;
-          //  printf("# T_d = %" PRIu64 " ms (t_cmd=%" PRIu64 ", t_resp=%" PRIu64 ")\n",
-           //     (t_resp_ms - t_cmd_switch_ms), t_cmd_switch_ms, t_resp_ms);
-        }
-
-        //finding d
-        uint32_t done_total = ctx->s_pkts_done;
-        uint32_t delta_d = done_total - done_prev;
-        done_prev = done_total;
-
-        int64_t snapshot_ms =  esp_timer_get_time()/1000;
-       // printf("%" PRId64 ", N_k: %" PRIu32 ", pace: %" PRIu8 ", pkts/sec: %" PRIu32 ", delta_d: %" PRIu32 "\n",
-       //snapshot_ms, N_k, curr_pace, delta_pkts, delta_d);
-
-        static uint32_t win_ticks = 0;
-        static uint32_t win_done_start = 0;
-
-        if (win_ticks == 0) {
-            win_done_start = ctx->s_pkts_done;
-        }
-        win_ticks++;
-
-        if (win_ticks >= 100) { // every 100 ticks (1.0 s)
-            uint32_t completed = ctx->s_pkts_done - win_done_start;
-            float d_est = (float)completed / (float)win_ticks;
-            printf("# window=%lu ticks, completed=%lu -> d = %.4f pkts/tick\n",
-                (unsigned long)win_ticks, (unsigned long)completed, d_est);
-            win_ticks = 0;
-        }
-
-        //making sure it doesnt poll the cpu every picosecond
-        N_prev = N_k;
-        vTaskDelayUntil(&last, pdMS_TO_TICKS(TS_MS));
-
-    }
-
-}
-</file>
-
-<file path="Makefile">
-IDF_TOOLS_PATH      ?= C:\Espressif\tools
-IDF_PATH            ?= C:\esp\v5.5.5\.espressif\v5.5.5\esp-idf
-IDF_PYTHON_ENV_PATH ?= C:\Espressif\tools\python\v5.5.5\venv
-IDF_PYTHON          ?= $(IDF_PYTHON_ENV_PATH)/Scripts/python.exe
-
-export IDF_TOOLS_PATH
-export IDF_PATH
-export IDF_PYTHON_ENV_PATH
-unexport IDF_TARGET
-
-ifeq ($(wildcard $(IDF_PYTHON)),)
-$(error IDF_PYTHON not found: $(IDF_PYTHON) — set IDF_PYTHON=... on the command line)
-endif
-
-# Extract PATH from idf_tools.py export (check=False so missing optional tools like riscv32-gdb don't abort)
-IDF_ADD_PATHS := $(shell "$(IDF_PYTHON)" -c "import subprocess, sys; p = subprocess.run([sys.executable, r'$(IDF_PATH)/tools/idf_tools.py', 'export', '--format', 'key-value'], capture_output=True, text=True); print(next((l[5:].replace(';%PATH%', '').replace('%PATH%', '') for l in p.stdout.splitlines() if l.startswith('PATH=')), ''))")
-
-export PATH := $(IDF_ADD_PATHS);$(PATH)
-
-IDF = "$(IDF_PYTHON)" "$(IDF_PATH)/tools/idf.py"
-
-
-
-
-PORT_MASTER ?= COM7
-PORT_SLAVE ?= COM5
-
-MASTER_DIR = spi_master
-SLAVE_DIR = spi_slave
-TEST_DIR = test_app
-TEST_TARGET ?= $(PORT_SLAVE)
-
-MASTER_CHIP = esp32
-SLAVE_CHIP = esp32s3
-
-CAPTURE ?= trace.txt
-
-.PHONY: mon-slave mon-master mon-test flash-master flash-slave flash-test build-master build-slave build-test build clean-master clean-slave clean-test clean
-.PHONY: sweep-ki sweep-vel intern test-bench menu-master menu-slave menu-test log-slave
-
-#overarching targets involving both master and slave
-all: build
-
-build: build-master build-slave build-test
-
-clean: clean-master clean-slave clean-test
-
-
-
-
-# capture-slave: dump monitor output to a file (no live view; Ctrl+] to quit)
-capture-slave:
-	$(IDF) -C $(SLAVE_DIR) -p $(PORT_SLAVE) monitor > $(CAPTURE) 2>&1
-
-capture-master:
-	$(IDF) -C $(MASTER_DIR) -p $(PORT_MASTER) monitor > $(CAPTURE)
-
-sweep-ki:
-	cmd /c start "" sim\sweep_ki.png
-
-sweep-vel:
-	cmd /c start "" sim\velocity_sweep.png
-
-intern:
-	cmd /c start "" sim\internals.png
-
-test-bench:
-	cd sim && python bench.py 
-
-set-targets:
-	$(IDF) -C $(MASTER_DIR) set-target $(MASTER_CHIP)
-
-#utility
-menu-master:
-	$(IDF) -C $(MASTER_DIR) menuconfig
-
-menu-slave:
-	$(IDF) -C $(SLAVE_DIR) menuconfig
-
-menu-test:
-	$(IDF) -C $(TEST_DIR) menuconfig
-#spi master
-mon-master: 
-	$(IDF) -C $(MASTER_DIR) -p $(PORT_MASTER) flash monitor
-
-flash-master:
-	$(IDF) -C $(MASTER_DIR) -p $(PORT_MASTER) flash
-
-clean-master:
-	$(IDF) -C $(MASTER_DIR) clean
-
-build-master:
-	$(IDF) -C $(MASTER_DIR) build
-
-
-#spi slave
-
-log-slave: 
-	make mon-slave 2>&1 | Tee-Object -FilePath trace.txt
-
-mon-slave: 
-	$(IDF) -C $(SLAVE_DIR) -p $(PORT_SLAVE) flash monitor
-
-flash-slave:
-	$(IDF) -C $(SLAVE_DIR) -p $(PORT_SLAVE) flash
-
-clean-slave:
-	$(IDF) -C $(SLAVE_DIR) clean 
-
-build-slave: 
-	$(IDF) -C $(SLAVE_DIR) build
-
-
-#streamforge test targets. 
-mon-test: 
-	$(IDF) -C $(TEST_DIR) -p $(TEST_TARGET) flash monitor
-
-flash-test:
-	$(IDF) -C $(TEST_DIR) -p $(TEST_TARGET) flash
-
-clean-test:
-	$(IDF) -C $(TEST_DIR) clean 
-
-build-test: 
-	$(IDF) -C $(TEST_DIR) build
-</file>
-
 <file path="sim/bench.py">
 from plant import BufferPlant
 from pid import PidController
@@ -2585,13 +2311,314 @@ void app_main(void) {
     xTaskCreatePinnedToCore(consumer_task, "ConsumerTask", 8192, (void*)&s_ctx, 5, NULL,  0);
 
     //xTaskCreatePinnedToCore(pid_recon_task, "PidRecon", 4096, (void *)&s_ctx, 4, NULL, 0);
-    xTaskCreatePinnedToCore(pid_control_task, "PidControl", 4096, (void*)&s_ctx, 4, NULL, 0);
+    xTaskCreatePinnedToCore(pid_control_task, "PidControl", 6144, (void*)&s_ctx, 4, NULL, 0);
 
     runtime_baseline_heap = heap_caps_get_free_size(MALLOC_CAP_DMA);
     
 
 
 }
+</file>
+
+<file path="spi_slave/main/control/pid_task.c">
+#include "pid_task.h"
+#include "buf_mgr.h"
+#include "app_types.h"
+#include "pid.h"
+#include "pid_defs.h"
+
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "esp_timer.h"
+#include <stdio.h>
+
+
+
+static uint8_t u_to_pace_ms(float u) {
+    //turn u to pace ms. and clampiung u
+    if(u <= 0.0f) return (uint8_t)PACE_SLOWEST_MS;  //return slowest rate we can do if u is at an impossible value 
+    if(u>= U_MAX) return (uint8_t)PACE_FASTEST_MS; 
+
+    float ms = (float)TS_MS/u;
+    //clamping ms
+    if(ms < PACE_FASTEST_MS) ms = PACE_FASTEST_MS; //if too fast
+    if(ms > PACE_SLOWEST_MS) ms = PACE_SLOWEST_MS; //if too slow
+    
+
+    return (uint8_t)(ms + 0.5f); //rounding otherwise itll truncate
+}
+
+void pid_control_task(void *pv) {
+    pipeline_ctx_t *ctx = (pipeline_ctx_t *)pv;
+    assert(ctx != NULL);
+    static pid_ctrl_t s_pid;
+
+
+    //pid ctrl config
+    pid_init(&s_pid, K_P, KI_TS, 0.0f, /*u_prev: 35 is the delay d*/(float)TS_MS/CONSUMER_DELAY_MS, U_MAX, R);
+
+    TickType_t t_prev = xTaskGetTickCount(); //timestamp for T_s delay
+    uint32_t d_prev = ctx->s_pkts_done;
+
+    bool link_active = false;
+
+    printf("t_n,N_k,u_k,pace_cmd,pace_seen,delta_d\n");
+    for(;;) {        
+        uint32_t N_k = get_pipeline_occupancy();
+        static uint32_t hwm_n = 0;
+        if (++hwm_n >= 100) {
+            hwm_n = 0;
+            printf("# hwm pid=%u\n", (unsigned)uxTaskGetStackHighWaterMark(NULL));
+        }
+        
+        //if the link isnt actually active, dont integrate. keep at eq until we link
+        if(ctx->pace_seen == 0) {
+            ctx->pace_cmd = 35;
+            d_prev = ctx->s_pkts_done;
+            vTaskDelayUntil(&t_prev, pdMS_TO_TICKS(TS_MS));
+
+            continue; //ch4ecking again next sample
+        }
+
+        //ONLY integrating when active
+        if(!link_active) {
+            seed_pid(&s_pid, R - (float)N_k); //e_prev should be 0 
+            //finding u0
+            float u0 = (float)TS_MS/(float)ctx->pace_seen;
+            s_pid.u_prev = u0;
+
+            link_active = true;
+        }
+
+        //set pace cmd by finding u
+        float u_k = pid_update(&s_pid, (float)N_k);
+        ctx->pace_cmd = u_to_pace_ms(u_k);
+
+        //find d_k
+        uint32_t d_k = ctx->s_pkts_done;
+        uint32_t delta_d = d_k - d_prev;
+        d_prev = d_k;
+
+
+        printf("%lld,%lu,%.3f,%u,%u,%lu\n",
+            (long long)(esp_timer_get_time() / 1000),
+            (unsigned long)N_k,
+            (double)u_k,
+            (unsigned)ctx->pace_cmd,
+            (unsigned)ctx->pace_seen,
+            (unsigned long)delta_d);
+        vTaskDelayUntil(&t_prev, pdMS_TO_TICKS(TS_MS));
+    }
+
+    
+
+}
+
+void pid_recon_task(void *pv) {
+    pipeline_ctx_t *ctx = (pipeline_ctx_t *)pv;
+
+    pid_ctrl_t s_pid;
+    pid_init(&s_pid, K_P, KI_TS, 0.0f, (float)TS_MS/CONSUMER_DELAY_MS, U_MAX, R);
+
+    uint64_t t_resp_ms = 0; //response time to cmd
+    uint64_t t_cmd_switch_ms = 0;
+
+    uint32_t N_prev = 2; //primed floor
+    TickType_t last = xTaskGetTickCount();
+    uint32_t pkts_prev = 0;
+
+    uint32_t done_prev = 0;
+    
+
+    printf("t_ms,N,pace_seen,pkts\n"); //csv header
+
+    for(;;) {
+        uint64_t now_ms = esp_timer_get_time()/1000;
+
+        //find last packets
+        uint32_t N_k = get_pipeline_occupancy(); 
+        uint32_t pkts_total = ctx->pkts_total;
+        uint8_t curr_pace = ctx->pace_seen; //current pace
+        //as soon as t_pace switches to 20 we log the timestamp
+        if(t_cmd_switch_ms == 0 && curr_pace == 20) t_cmd_switch_ms = now_ms;
+
+        uint32_t delta_pkts = pkts_total - pkts_prev;
+        pkts_prev = pkts_total; //updating last
+
+
+        //first time n goes above baseline but saturating
+        if(t_cmd_switch_ms != 0 && t_resp_ms == 0 && N_k > N_prev && N_k > 3) {
+            t_resp_ms = now_ms;
+          //  printf("# T_d = %" PRIu64 " ms (t_cmd=%" PRIu64 ", t_resp=%" PRIu64 ")\n",
+           //     (t_resp_ms - t_cmd_switch_ms), t_cmd_switch_ms, t_resp_ms);
+        }
+
+        //finding d
+        uint32_t done_total = ctx->s_pkts_done;
+        uint32_t delta_d = done_total - done_prev;
+        done_prev = done_total;
+
+        int64_t snapshot_ms =  esp_timer_get_time()/1000;
+       // printf("%" PRId64 ", N_k: %" PRIu32 ", pace: %" PRIu8 ", pkts/sec: %" PRIu32 ", delta_d: %" PRIu32 "\n",
+       //snapshot_ms, N_k, curr_pace, delta_pkts, delta_d);
+
+        static uint32_t win_ticks = 0;
+        static uint32_t win_done_start = 0;
+
+        if (win_ticks == 0) {
+            win_done_start = ctx->s_pkts_done;
+        }
+        win_ticks++;
+
+        if (win_ticks >= 100) { // every 100 ticks (1.0 s)
+            uint32_t completed = ctx->s_pkts_done - win_done_start;
+            float d_est = (float)completed / (float)win_ticks;
+            printf("# window=%lu ticks, completed=%lu -> d = %.4f pkts/tick\n",
+                (unsigned long)win_ticks, (unsigned long)completed, d_est);
+            win_ticks = 0;
+        }
+
+        //making sure it doesnt poll the cpu every picosecond
+        N_prev = N_k;
+        vTaskDelayUntil(&last, pdMS_TO_TICKS(TS_MS));
+
+    }
+
+}
+</file>
+
+<file path="Makefile">
+IDF_TOOLS_PATH      ?= C:\Espressif\tools
+IDF_PATH            ?= C:\esp\v5.5.5\.espressif\v5.5.5\esp-idf
+IDF_PYTHON_ENV_PATH ?= C:\Espressif\tools\python\v5.5.5\venv
+IDF_PYTHON          ?= $(IDF_PYTHON_ENV_PATH)/Scripts/python.exe
+
+export IDF_TOOLS_PATH
+export IDF_PATH
+export IDF_PYTHON_ENV_PATH
+unexport IDF_TARGET
+
+ifeq ($(wildcard $(IDF_PYTHON)),)
+$(error IDF_PYTHON not found: $(IDF_PYTHON) — set IDF_PYTHON=... on the command line)
+endif
+
+# Extract PATH from idf_tools.py export (check=False so missing optional tools like riscv32-gdb don't abort)
+IDF_ADD_PATHS := $(shell "$(IDF_PYTHON)" -c "import subprocess, sys; p = subprocess.run([sys.executable, r'$(IDF_PATH)/tools/idf_tools.py', 'export', '--format', 'key-value'], capture_output=True, text=True); print(next((l[5:].replace(';%PATH%', '').replace('%PATH%', '') for l in p.stdout.splitlines() if l.startswith('PATH=')), ''))")
+
+export PATH := $(IDF_ADD_PATHS);$(PATH)
+
+IDF = "$(IDF_PYTHON)" "$(IDF_PATH)/tools/idf.py"
+
+
+
+
+PORT_MASTER ?= COM7
+PORT_SLAVE ?= COM5
+
+MASTER_DIR = spi_master
+SLAVE_DIR = spi_slave
+TEST_DIR = test_app
+TEST_TARGET ?= $(PORT_SLAVE)
+
+MASTER_CHIP = esp32
+SLAVE_CHIP = esp32s3
+
+CAPTURE_FILE ?= trace.txt
+
+.PHONY: mon-slave mon-master mon-test flash-master flash-slave flash-test build-master build-slave build-test build clean-master clean-slave clean-test clean
+.PHONY: sweep-ki sweep-vel intern test-bench menu-master menu-slave menu-test log-slave
+
+#overarching targets involving both master and slave
+all: build
+
+build: build-master build-slave build-test
+
+clean: clean-master clean-slave clean-test
+
+export PYTHONUNBUFFERED := 1
+
+#log captures
+capture-slave:
+	-$(IDF) -C $(SLAVE_DIR) -p $(PORT_SLAVE) monitor > $(CAPTURE_FILE) 2>&1
+
+capture-master:
+	$(IDF) -C $(MASTER_DIR) -p $(PORT_MASTER) monitor > $(CAPTURE_FILE)
+
+trace:
+	cd sim && python plot_hw_trace.py ..\$(CAPTURE_FILE)
+
+trace-open:
+	cmd /c start "" sim\hw_trace.png
+
+#sim
+sweep-ki:
+	cmd /c start "" sim\sweep_ki.png
+
+sweep-vel:
+	cmd /c start "" sim\velocity_sweep.png
+
+intern:
+	cmd /c start "" sim\internals.png
+
+test-bench:
+	cd sim && python bench.py 
+
+set-targets:
+	$(IDF) -C $(MASTER_DIR) set-target $(MASTER_CHIP)
+
+#utility
+menu-master:
+	$(IDF) -C $(MASTER_DIR) menuconfig
+
+menu-slave:
+	$(IDF) -C $(SLAVE_DIR) menuconfig
+
+menu-test:
+	$(IDF) -C $(TEST_DIR) menuconfig
+#spi master
+mon-master: 
+	$(IDF) -C $(MASTER_DIR) -p $(PORT_MASTER) flash monitor
+
+flash-master:
+	$(IDF) -C $(MASTER_DIR) -p $(PORT_MASTER) flash
+
+clean-master:
+	$(IDF) -C $(MASTER_DIR) clean
+
+build-master:
+	$(IDF) -C $(MASTER_DIR) build
+
+
+#spi slave
+
+log-slave: 
+	make mon-slave 2>&1 | Tee-Object -FilePath trace.txt
+
+mon-slave: 
+	$(IDF) -C $(SLAVE_DIR) -p $(PORT_SLAVE) flash monitor
+
+flash-slave:
+	$(IDF) -C $(SLAVE_DIR) -p $(PORT_SLAVE) flash
+
+clean-slave:
+	$(IDF) -C $(SLAVE_DIR) clean 
+
+build-slave: 
+	$(IDF) -C $(SLAVE_DIR) build
+
+
+#streamforge test targets. 
+mon-test: 
+	$(IDF) -C $(TEST_DIR) -p $(TEST_TARGET) flash monitor
+
+flash-test:
+	$(IDF) -C $(TEST_DIR) -p $(TEST_TARGET) flash
+
+clean-test:
+	$(IDF) -C $(TEST_DIR) clean 
+
+build-test: 
+	$(IDF) -C $(TEST_DIR) build
 </file>
 
 <file path="spi_slave/main/buffering/buf_mgr.c">
@@ -2616,7 +2643,6 @@ void app_main(void) {
 #include "pid_defs.h"
 
 
-
 static const char* TAG = "BUFFERING";
 
 static pipeline_stats_t p_stats;
@@ -2625,7 +2651,9 @@ size_t runtime_baseline_heap = 0;
 
 static uint8_t exp_seq = 1;
 
-static const int64_t test_dur = 30000000;
+#if STRESS_TEST_BOUNDED
+    static const int64_t test_dur = 30000000;
+#endif
 
 QueueHandle_t empty_queue = NULL;
 QueueHandle_t full_queue = NULL;
@@ -2684,10 +2712,7 @@ pkt_result_t process_received_packet(AppBuffer *finished_buf, bool *synced) {
     }
 
     if(received_seq != exp_seq) {
-        if(xSemaphoreTake(printMutex, portMAX_DELAY)) {
-            ESP_LOGW(TAG, "Sequences Malform[DMA]! Expected Seq %d but got %d. Attempting resync...", exp_seq, received_seq);   
-            xSemaphoreGive(printMutex);
-        }
+        mutex_log('W', TAG, "Sequences Malform! Expected %d got %d", exp_seq, received_seq);
         
         exp_seq = received_seq;
         valid = false;
@@ -2717,10 +2742,12 @@ void consumer_task(void *pv) {
     mutex_log('I', TAG, "Flushing stale buffer tokens on boot...");
     mutex_log('I', TAG, "Pipeline flushed. Starting operational sync.");
 
+#if STRESS_TEST_BOUNDED
     while(test_dur - esp_timer_get_time() > 0) {
-
-    
-       // mutex_log('I', TAG, "Ownership to CPU. Clearing bufs.");
+#else
+    for(;;) {
+#endif
+    // mutex_log('I', TAG, "Ownership to CPU. Clearing bufs.");
         if(xQueueReceive(full_queue, &finished_buf, pdMS_TO_TICKS(1000))) {
             p_stats.rec++;
             vTaskDelay(pdMS_TO_TICKS(CONSUMER_DELAY_MS));
@@ -2730,15 +2757,17 @@ void consumer_task(void *pv) {
             ctx->s_pkts_done++;
 
         } else { 
-           // mutex_log('E', TAG, "Timeout failed. No new buffer on time to CPU. Continuing pipeline...");
+        // mutex_log('E', TAG, "Timeout failed. No new buffer on time to CPU. Continuing pipeline...");
             p_stats.pkt_timeout++;
         }
     }
+    
 
+#if STRESS_TEST_BOUNDED
     print_stress_results();
 
     vTaskDelete(NULL);
-
+#endif
     
 }
     
