@@ -6,6 +6,7 @@ idf_component_register(SRCS "main.c"
                     INCLUDE_DIRS "."
                                  "spi_master_pipeline"
                                  "../../shared/utils"
+                                 "../../shared/pid"
                                  
                     REQUIRES driver
                              esp_driver_spi

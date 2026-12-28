@@ -2,6 +2,7 @@
 #include "buf_mgr.h"
 #include "app_types.h"
 #include "pid.h"
+#include "pid_defs.h"
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -9,21 +10,17 @@
 #include <stdio.h>
 
 
-#define TS_MS 10
-
-#define K_P   0.04f
-#define KI_TS 0.0015f
-
-#define U_MAX 2.0f
-#define R 4.0f
 
 static uint8_t u_to_pace_ms(float u) {
-    //turn u to pace ms
-    if(u <= 0.0f) return 255;  //return slowest rate we can do if u is at an impossible value 
+    //turn u to pace ms. and clampiung u
+    if(u <= 0.0f) return (uint8_t)PACE_SLOWEST_MS;  //return slowest rate we can do if u is at an impossible value 
+    if(u>= U_MAX) return (uint8_t)PACE_FASTEST_MS; 
+
     float ms = (float)TS_MS/u;
     //clamping ms
-    if(ms < 1.0f) ms = 1.0f;
-    if(ms > 255) ms = 255.0f;
+    if(ms < PACE_FASTEST_MS) ms = PACE_FASTEST_MS; //if too fast
+    if(ms > PACE_SLOWEST_MS) ms = PACE_SLOWEST_MS; //if too slow
+    
 
     return (uint8_t)(ms + 0.5f); //rounding otherwise itll truncate
 }
@@ -33,31 +30,77 @@ void pid_control_task(void *pv) {
     assert(ctx != NULL);
     static pid_ctrl_t s_pid;
 
-
     //pid ctrl config
-    pid_init(&s_pid, K_P, KI_TS, 0.0f, /*u_prev: 35 is the delay d*/(float)TS_MS/35.0f, U_MAX, R);
+    pid_init(&s_pid, K_P, KI_TS, 0.0f, /*u_prev: 35 is the delay d*/(float)TS_MS/CONSUMER_DELAY_MS, U_MAX, R);
 
     TickType_t t_prev = xTaskGetTickCount(); //timestamp for T_s delay
-    
     uint32_t d_prev = ctx->s_pkts_done;
 
-    printf("t_n,N_k,u_k,pace_cmd,pace_seen,d_k\n");
+    bool link_active = false;
+
+    printf("t_n,N_k,u_k,pace_cmd,pace_seen,delta_d\n");
+
     for(;;) {        
         uint32_t N_k = get_pipeline_occupancy();
+        static uint32_t hwm_n = 0;
+        if (++hwm_n >= 100) {
+            hwm_n = 0;
+            printf("#hwm pid=%u\n", (unsigned)uxTaskGetStackHighWaterMark(NULL));
+        }
+
+        //heap every 10s
+        static uint32_t heap = 0;
+        if(++heap >= 1000) {
+            heap = 0;
+            printf("#heap,%u\n", (unsigned)heap_caps_get_free_size(MALLOC_CAP_DMA));
+        }
+
+        //pipeline stats every 10s
+        static uint32_t stat_n = 0;
+        if(++stat_n >= 1000) {
+            stat_n=0;
+            pipeline_stats_t st;
+            get_pipeline_stats(&st);
+            printf("#stats,%" PRId64 ",%" PRId64 ",%" PRId64 ",%" PRId64 ",%" PRId64 ",%" PRId64 "\n",
+           st.rec, st.valid, st.seq_err, st.magic_malf, st.crc_malf, st.pkt_timeout);
+        }
         
+        //if the link isnt actually active, dont integrate. keep at eq until we link
+        if(ctx->pace_seen == 0) {
+            ctx->pace_cmd = 35;
+            d_prev = ctx->s_pkts_done;
+            vTaskDelayUntil(&t_prev, pdMS_TO_TICKS(TS_MS));
+
+            continue; //ch4ecking again next sample
+        }
+
+        //ONLY integrating when active
+        if(!link_active) {
+            seed_pid(&s_pid, R - (float)N_k); //e_prev should be 0 
+            //finding u0
+            float u0 = (float)TS_MS/(float)ctx->pace_seen;
+            s_pid.u_prev = u0;
+
+            link_active = true;
+        }
+
         //set pace cmd by finding u
         float u_k = pid_update(&s_pid, (float)N_k);
         ctx->pace_cmd = u_to_pace_ms(u_k);
 
         //find d_k
-        uint32_t done = ctx->s_pkts_done;
-        uint32_t d_k = done - d_prev;
-        d_prev = done;
+        uint32_t d_k = ctx->s_pkts_done;
+        uint32_t delta_d = d_k - d_prev;
+        d_prev = d_k;
 
 
-        printf("t_ms:%lld, N: %lu, u: %.3f, pace_cmd:%u, pace_seen:%u, d_k: %lu\n",
-                (long long)(esp_timer_get_time()/1000), (unsigned long)N_k, (double)u_k, (unsigned)ctx->pace_cmd, (unsigned)ctx->pace_seen, (unsigned long)d_k);
-       
+        printf("%lld,%lu,%.3f,%u,%u,%lu\n",
+            (long long)(esp_timer_get_time() / 1000),
+            (unsigned long)N_k,
+            (double)u_k,
+            (unsigned)ctx->pace_cmd,
+            (unsigned)ctx->pace_seen,
+            (unsigned long)delta_d);
         vTaskDelayUntil(&t_prev, pdMS_TO_TICKS(TS_MS));
     }
 
@@ -69,7 +112,7 @@ void pid_recon_task(void *pv) {
     pipeline_ctx_t *ctx = (pipeline_ctx_t *)pv;
 
     pid_ctrl_t s_pid;
-    pid_init(&s_pid, K_P, KI_TS, 0.0f, TS_MS, U_MAX, R);
+    pid_init(&s_pid, K_P, KI_TS, 0.0f, (float)TS_MS/CONSUMER_DELAY_MS, U_MAX, R);
 
     uint64_t t_resp_ms = 0; //response time to cmd
     uint64_t t_cmd_switch_ms = 0;

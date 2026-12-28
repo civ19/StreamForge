@@ -9,9 +9,10 @@
 #include "freertos/queue.h"
 #include "esp_rom_crc.h"
 
-
 #include "spi_slave.h"
 #include "buf_mgr.h"
+#include "pid_defs.h"
+#include "dma_mgr.h"
 
 FAKE_VALUE_FUNC(void *, dma_alloc, size_t);
 

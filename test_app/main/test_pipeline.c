@@ -8,6 +8,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "app_types.h"
+#include "pid_defs.h"
 
 
 DECLARE_FAKE_VALUE_FUNC(void *, dma_alloc, size_t);
@@ -64,11 +65,14 @@ void test_pipeline_MalformedPacket_ShouldBypassDownstreamAndSafelyRecycle(void) 
     AppBuffer *pool_filler_buf = NULL;
     AppBuffer *recycled_buf = NULL; 
 
-    // Flush the second pre-allocated buffer (bufs[1]) that was already waiting in the FIFO
-    ret = xQueueReceive(empty_queue, &pool_filler_buf, portMAX_DELAY);
-    TEST_ASSERT_EQUAL_INT(pdPASS, ret);
+    // Flushing the other pre-allocated buffers (bufs[1],...,bufs[C-1]) that was already waiting in the FIFO 
+    for(int i=0; i<POOL_SIZE - 1; i++) {
+        ret = xQueueReceive(empty_queue, &pool_filler_buf, portMAX_DELAY);
+        TEST_ASSERT_EQUAL_INT(pdPASS, ret);
+    }
+    
 
-    // Now, the next buffer in line is guaranteed to be your recycled dma_intercept block!
+    // Now, the next buffer in line is guaranteed to be te recycled dma_intercept block
     ret = xQueueReceive(empty_queue, &recycled_buf, portMAX_DELAY); 
     TEST_ASSERT_EQUAL_INT(pdPASS, ret);
 

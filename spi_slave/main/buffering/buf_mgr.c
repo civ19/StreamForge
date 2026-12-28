@@ -16,7 +16,7 @@
 #include <inttypes.h>
 #include "spi_slave.h"
 #include <stddef.h>
-
+#include "pid_defs.h"
 
 
 static const char* TAG = "BUFFERING";
@@ -27,7 +27,9 @@ size_t runtime_baseline_heap = 0;
 
 static uint8_t exp_seq = 1;
 
-static const int64_t test_dur = 30000000;
+#if STRESS_TEST_BOUNDED
+    static const int64_t test_dur = 30000000;
+#endif
 
 QueueHandle_t empty_queue = NULL;
 QueueHandle_t full_queue = NULL;
@@ -86,10 +88,7 @@ pkt_result_t process_received_packet(AppBuffer *finished_buf, bool *synced) {
     }
 
     if(received_seq != exp_seq) {
-        if(xSemaphoreTake(printMutex, portMAX_DELAY)) {
-            ESP_LOGW(TAG, "Sequences Malform[DMA]! Expected Seq %d but got %d. Attempting resync...", exp_seq, received_seq);   
-            xSemaphoreGive(printMutex);
-        }
+        mutex_log('W', TAG, "Sequences Malform! Expected %d got %d", exp_seq, received_seq);
         
         exp_seq = received_seq;
         valid = false;
@@ -119,28 +118,32 @@ void consumer_task(void *pv) {
     mutex_log('I', TAG, "Flushing stale buffer tokens on boot...");
     mutex_log('I', TAG, "Pipeline flushed. Starting operational sync.");
 
+#if STRESS_TEST_BOUNDED
     while(test_dur - esp_timer_get_time() > 0) {
-
-    
-       // mutex_log('I', TAG, "Ownership to CPU. Clearing bufs.");
+#else
+    for(;;) {
+#endif
+    // mutex_log('I', TAG, "Ownership to CPU. Clearing bufs.");
         if(xQueueReceive(full_queue, &finished_buf, pdMS_TO_TICKS(1000))) {
             p_stats.rec++;
-            vTaskDelay(pdMS_TO_TICKS(35));
+            vTaskDelay(pdMS_TO_TICKS(CONSUMER_DELAY_MS));
 
             process_received_packet(finished_buf, &synced); //processing our packet then we send it over
             xQueueSend(empty_queue, &finished_buf, 0); //send it even if it fails so we can continue the pipeline
             ctx->s_pkts_done++;
 
         } else { 
-           // mutex_log('E', TAG, "Timeout failed. No new buffer on time to CPU. Continuing pipeline...");
+        // mutex_log('E', TAG, "Timeout failed. No new buffer on time to CPU. Continuing pipeline...");
             p_stats.pkt_timeout++;
         }
     }
+    
 
+#if STRESS_TEST_BOUNDED
     print_stress_results();
 
     vTaskDelete(NULL);
-
+#endif
     
 }
     

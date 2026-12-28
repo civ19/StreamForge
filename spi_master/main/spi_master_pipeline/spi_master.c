@@ -11,6 +11,7 @@
 #include "forge_err.h"
 #include "forge_log.h"
 #include "dma_mgr.h"
+#include "pid_defs.h"
 
 //esp32 base
 #define MOSI GPIO_NUM_23
@@ -18,7 +19,7 @@
 #define SCLK GPIO_NUM_18
 #define CS   GPIO_NUM_5
 
-#define PKT_PACE_IDX 2 //pkt to store the idx pace so sklave can see it
+#define VERBOSE_MASTER 0
 
 static const char *TAG = "SPI_MASTER";
 
@@ -105,9 +106,7 @@ esp_err_t scale_buf_alloc(uint8_t** tx_buf, uint8_t** rx_buf, size_t n_bufs, siz
 void master_transmit_task(void *pv) { 
 
     
-    uint32_t pace_ms = 255; //current T_s
-    int64_t t_loop_start = esp_timer_get_time(); //timestamp for when master actually starts
-
+    uint32_t pace_ms = PACE_BOOT_MS; //current T_s
 
     size_t packet_size = 16; //16 for 16 bytes
     esp_err_t ret;
@@ -161,7 +160,13 @@ void master_transmit_task(void *pv) {
             CHECK_ERR(ret = spi_device_queue_trans(master_handle,&_trans[k], portMAX_DELAY), vTaskDelete(NULL));
             trans_addr[k] = &_trans[k];
         }
-        mutex_log('I', TAG, "All transactions successfully queued. Results incoming...");
+        
+
+        #if VERBOSE_MASTER
+            mutex_log('I', TAG, "All transactions successfully queued...");
+            printf("Transaction buffer %d: ", i+1);
+            ESP_LOG_BUFFER_HEX(TAG, tx_buf[i], packet_size);
+        #endif
 
         for(int i = 0; i<t_n; i++) { //getting reuslt 
             CHECK_ERR(ret = spi_device_get_trans_result(master_handle,&trans_addr[i], portMAX_DELAY), vTaskDelete(NULL));

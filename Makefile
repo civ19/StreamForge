@@ -20,6 +20,7 @@ export PATH := $(IDF_ADD_PATHS);$(PATH)
 IDF = "$(IDF_PYTHON)" "$(IDF_PATH)/tools/idf.py"
 
 
+BAUD_RATE ?= 460800
 
 
 PORT_MASTER ?= COM7
@@ -33,6 +34,8 @@ TEST_TARGET ?= $(PORT_SLAVE)
 MASTER_CHIP = esp32
 SLAVE_CHIP = esp32s3
 
+CAPTURE_FILE ?= trace.txt
+
 .PHONY: mon-slave mon-master mon-test flash-master flash-slave flash-test build-master build-slave build-test build clean-master clean-slave clean-test clean
 .PHONY: sweep-ki sweep-vel intern test-bench menu-master menu-slave menu-test log-slave
 
@@ -43,8 +46,28 @@ build: build-master build-slave build-test
 
 clean: clean-master clean-slave clean-test
 
+export PYTHONUNBUFFERED := 1
+
+#log captures
+capture-slave:
+	"$(IDF_PYTHON)" sim/capture.py $(PORT_SLAVE) $(BAUD_RATE) $(CAPTURE_FILE)
 
 
+capture-master:
+	$(IDF) -C $(MASTER_DIR) -p $(PORT_MASTER) monitor > $(CAPTURE_FILE)
+
+trace:
+	cd sim && python plot_hw_trace.py ..\$(CAPTURE_FILE)
+
+trace-open:
+	cmd /c start "" sim\hw_trace.png
+
+benchmark:
+	cd sim && python benchmark.py "$(abspath $(CAPTURE_FILE))"
+hwm:
+	powershell -NoProfile -Command "Select-String -Path trace.txt -Pattern 'hwm' | Select-Object -Last 5"
+
+#sim
 sweep-ki:
 	cmd /c start "" sim\sweep_ki.png
 
@@ -59,10 +82,6 @@ test-bench:
 
 set-targets:
 	$(IDF) -C $(MASTER_DIR) set-target $(MASTER_CHIP)
-
-log-slave: flash-slave
-	$(IDF) -C $(SLAVE_DIR) -p $(PORT_SLAVE) monitor | powershell -NoProfile -Command "$$input | Tee-Object -FilePath sim/hw_run.csv"
-	$(IDF) -C $(SLAVE_DIR) set-target $(SLAVE_CHIP)
 
 #utility
 menu-master:
@@ -88,6 +107,10 @@ build-master:
 
 
 #spi slave
+
+log-slave: 
+	make mon-slave 2>&1 | Tee-Object -FilePath trace.txt
+
 mon-slave: 
 	$(IDF) -C $(SLAVE_DIR) -p $(PORT_SLAVE) flash monitor
 
