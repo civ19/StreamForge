@@ -10,20 +10,25 @@
 
 
 #define TS_MS 10
+#define PACE_FASTEST_MS 5.0f
+#define PACE_SLOWEST_MS 80.0f
 
 #define K_P   0.04f
 #define KI_TS 0.0015f
-
-#define U_MAX 2.0f
+#define U_MAX ((float)TS_MS / PACE_FASTEST_MS) 
+#define U_MIN ((float)TS_MS/PACE_SLOWEST_MS)
 #define R 4.0f
 
 static uint8_t u_to_pace_ms(float u) {
-    //turn u to pace ms
-    if(u <= 0.0f) return 255;  //return slowest rate we can do if u is at an impossible value 
+    //turn u to pace ms. and clampiung u
+    if(u <= 0.0f) return (uint8_t)PACE_SLOWEST_MS;  //return slowest rate we can do if u is at an impossible value 
+    if(u>= U_MAX) return (uint8_t)PACE_FASTEST_MS; 
+
     float ms = (float)TS_MS/u;
     //clamping ms
-    if(ms < 1.0f) ms = 1.0f;
-    if(ms > 255) ms = 255.0f;
+    if(ms < PACE_FASTEST_MS) ms = PACE_FASTEST_MS; //if too fast
+    if(ms > PACE_SLOWEST_MS) ms = PACE_SLOWEST_MS; //if too slow
+    
 
     return (uint8_t)(ms + 0.5f); //rounding otherwise itll truncate
 }
@@ -38,13 +43,33 @@ void pid_control_task(void *pv) {
     pid_init(&s_pid, K_P, KI_TS, 0.0f, /*u_prev: 35 is the delay d*/(float)TS_MS/35.0f, U_MAX, R);
 
     TickType_t t_prev = xTaskGetTickCount(); //timestamp for T_s delay
-    
     uint32_t d_prev = ctx->s_pkts_done;
+
+    bool link_active = false;
 
     printf("t_n,N_k,u_k,pace_cmd,pace_seen,d_k\n");
     for(;;) {        
         uint32_t N_k = get_pipeline_occupancy();
         
+        //if the link isnt actually active, dont integrate. keep at eq until we link
+        if(ctx->pace_seen == 0) {
+            ctx->pace_cmd = 35;
+            d_prev = ctx->s_pkts_done;
+            vTaskDelayUntil(&t_prev, pdMS_TO_TICKS(TS_MS));
+
+            continue; //ch4ecking again next sample
+        }
+
+        //ONLY integrating when active
+        if(!link_active) {
+            seed_pid(&s_pid, R - (float)N_k); //e_prev should be 0 
+            //finding u0
+            float u0 = (float)TS_MS/(float)ctx->pace_seen;
+            s_pid.u_prev = u0;
+
+            link_active = true;
+        }
+
         //set pace cmd by finding u
         float u_k = pid_update(&s_pid, (float)N_k);
         ctx->pace_cmd = u_to_pace_ms(u_k);

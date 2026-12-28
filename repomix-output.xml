@@ -65,6 +65,7 @@ shared/
     forge_log.h
 sim/
   bench.py
+  hw_run.csv
   internals.png
   pid.py
   plant.py
@@ -266,6 +267,905 @@ void* dma_slave_alloc(size_t size) {
 } while(0)
 </file>
 
+<file path="sim/hw_run.csv">
+Executing action: monitor
+Running idf_monitor in directory C:\Summer_2026\Embedded\ESP32\Projects\StreamForge\spi_slave
+Executing "C:\Espressif\tools\python\v5.5.5\venv\Scripts\python.exe C:\esp\v5.5.5\.espressif\v5.5.5\esp-idf\tools/idf_monitor.py -p COM5 -b 115200 --toolchain-prefix xtensa-esp32s3-elf- --target esp32s3 --revision 0 C:\Summer_2026\Embedded\ESP32\Projects\StreamForge\spi_slave\build\spi_slave.elf C:\Summer_2026\Embedded\ESP32\Projects\StreamForge\spi_slave\build\bootloader\bootloader.elf --force-color -m 'C:\Espressif\tools\python\v5.5.5\venv\Scripts\python.exe' 'C:\esp\v5.5.5\.espressif\v5.5.5\esp-idf/tools/idf.py' '-C' 'spi_slave' '-p' 'COM5'"...
+ESP-ROM:esp32s3-20210327
+
+Build:Mar 27 2021
+
+rst:0x1 (POWERON),boot:0x8 (SPI_FAST_FLASH_BOOT)
+
+SPIWP:0xee
+
+mode:DIO, clock div:1
+
+load:0x3fce2820,len:0x14f0
+
+load:0x403c8700,len:0xd24
+
+load:0x403cb700,len:0x2eec
+
+entry 0x403c8924
+
+I (24) boot: ESP-IDF v5.5.5 2nd stage bootloader
+
+I (25) boot: compile time Dec 26 2026 16:04:49
+
+I (25) boot: Multicore bootloader
+
+I (25) boot: chip revision: v0.2
+
+I (28) boot: efuse block revision: v1.3
+
+I (31) boot.esp32s3: Boot SPI Speed : 80MHz
+
+I (35) boot.esp32s3: SPI Mode       : DIO
+
+I (39) boot.esp32s3: SPI Flash Size : 8MB
+
+I (43) boot: Enabling RNG early entropy source...
+
+I (47) boot: Partition Table:
+
+I (50) boot: ## Label            Usage          Type ST Offset   Length
+
+I (56) boot:  0 nvs              WiFi data        01 02 00009000 00006000
+
+I (63) boot:  1 phy_init         RF data          01 01 0000f000 00001000
+
+I (69) boot:  2 factory          factory app      00 00 00010000 00100000
+
+I (76) boot: End of partition table
+
+I (79) esp_image: segment 0: paddr=00010020 vaddr=3c020020 size=0b8ech ( 47340) map
+
+I (95) esp_image: segment 1: paddr=0001b914 vaddr=3fc93100 size=02f64h ( 12132) load
+
+I (98) esp_image: segment 2: paddr=0001e880 vaddr=40374000 size=01798h (  6040) load
+
+I (103) esp_image: segment 3: paddr=00020020 vaddr=42000020 size=1b2fch (111356) map
+
+I (129) esp_image: segment 4: paddr=0003b324 vaddr=40375798 size=0d8b0h ( 55472) load
+
+I (142) esp_image: segment 5: paddr=00048bdc vaddr=50000000 size=00020h (    32) load
+
+I (148) boot: Loaded app from partition at offset 0x10000
+
+I (148) boot: Disabling RNG early entropy source...
+
+I (160) cpu_start: Multicore app
+
+I (168) cpu_start: GPIO 44 and 43 are used as console UART I/O pins
+
+I (169) cpu_start: Pro cpu start user code
+
+I (169) cpu_start: cpu freq: 160000000 Hz
+
+I (170) app_init: Application information:
+
+I (174) app_init: Project name:     spi_slave
+
+I (178) app_init: App version:      abf7fe5-dirty
+
+I (183) app_init: Compile time:     Dec 27 2026 22:18:35
+
+I (188) app_init: ELF file SHA256:  a123b071a...
+
+I (192) app_init: ESP-IDF:          v5.5.5
+
+I (196) efuse_init: Min chip rev:     v0.0
+
+I (200) efuse_init: Max chip rev:     v0.99 
+
+I (204) efuse_init: Chip rev:         v0.2
+
+I (208) heap_init: Initializing. RAM available for dynamic allocation:
+
+I (214) heap_init: At 3FC96B00 len 00052C10 (331 KiB): RAM
+
+I (219) heap_init: At 3FCE9710 len 00005724 (21 KiB): RAM
+
+I (224) heap_init: At 3FCF0000 len 00008000 (32 KiB): DRAM
+
+I (229) heap_init: At 600FE000 len 00001FE8 (7 KiB): RTCRAM
+
+I (236) spi_flash: detected chip: generic
+
+I (238) spi_flash: flash io: dio
+
+I (241) sleep_gpio: Configure to isolate all GPIO pins in sleep state
+
+I (248) sleep_gpio: Enable automatic switching of GPIO sleep configuration
+
+I (255) main_task: Started on CPU0
+
+I (285) main_task: Calling app_main()
+
+SPI Slave bus initialized.
+
+SPI Slave dev initialized.
+
+SLAVE TASK STARTED
+
+Flushing stale buffer tokens on boot...
+
+Pipeline flushed. Starting operational sync.
+
+t_n,N_k,u_k,pace_cmd,pace_seen,d_k
+
+60,2,0.506,1,0,0
+
+I (297) main_task: Returned from app_main()
+
+66,2,0.526,1,0,0
+
+76,3,0.436,1,20,0
+
+86,3,0.446,1,20,0
+
+96,4,0.346,1,20,0
+
+106,3,0.456,1,20,1
+
+116,4,0.356,1,20,0
+
+126,5,0.246,1,20,0
+
+136,6,0.126,1,20,0
+
+146,6,0.106,1,20,1
+
+156,6,0.086,1,20,0
+
+166,7,0.000,255,20,0
+
+176,7,0.000,255,20,1
+
+186,8,0.000,255,20,0
+
+196,8,0.000,255,20,0
+
+206,8,0.000,255,20,0
+
+216,8,0.000,255,20,1
+
+226,8,0.000,255,20,0
+
+236,8,0.000,255,20,0
+
+246,7,0.070,1,20,1
+
+256,7,0.040,1,20,0
+
+266,7,0.010,1,20,0
+
+276,7,0.000,255,20,0
+
+286,6,0.080,1,20,1
+
+296,6,0.060,1,20,0
+
+306,6,0.040,1,20,0
+
+316,5,0.130,1,20,1
+
+326,5,0.120,1,20,0
+
+336,5,0.110,1,20,0
+
+346,5,0.100,1,20,0
+
+356,4,0.200,1,20,1
+
+366,4,0.200,1,20,0
+
+376,4,0.200,1,20,0
+
+386,3,0.310,1,20,1
+
+396,3,0.320,1,20,0
+
+406,3,0.330,1,20,0
+
+416,3,0.340,1,20,0
+
+426,2,0.460,1,20,1
+
+436,2,0.480,1,20,0
+
+446,2,0.500,1,20,0
+
+456,2,0.520,1,20,0
+
+466,3,0.430,1,20,0
+
+476,3,0.440,1,20,0
+
+486,3,0.450,1,20,0
+
+496,3,0.460,1,20,0
+
+506,2,0.580,1,20,1
+
+516,2,0.600,1,20,0
+
+526,2,0.620,1,20,0
+
+536,2,0.640,1,20,0
+
+546,2,0.660,1,20,0
+
+556,2,0.680,1,20,0
+
+566,2,0.700,1,20,0
+
+576,2,0.720,1,20,0
+
+586,2,0.740,1,20,0
+
+596,2,0.760,1,20,0
+
+606,2,0.780,1,20,0
+
+616,2,0.800,1,20,0
+
+626,2,0.820,1,20,0
+
+636,2,0.840,1,20,0
+
+646,2,0.860,1,20,0
+
+656,2,0.880,1,20,0
+
+666,2,0.900,1,20,0
+
+676,2,0.920,1,20,0
+
+686,2,0.940,1,20,0
+
+696,2,0.960,1,20,0
+
+706,2,0.980,1,20,0
+
+716,2,1.000,1,20,0
+
+726,3,0.910,1,20,0
+
+736,3,0.920,1,20,0
+
+746,3,0.930,1,20,0
+
+756,3,0.940,1,20,0
+
+766,2,1.060,1,20,1
+
+776,2,1.080,1,20,0
+
+786,2,1.100,1,20,0
+
+796,2,1.120,1,20,0
+
+806,2,1.140,1,20,0
+
+816,2,1.160,1,20,0
+
+826,2,1.180,1,20,0
+
+836,2,1.200,1,20,0
+
+846,2,1.220,1,20,0
+
+856,2,1.240,1,20,0
+
+866,2,1.260,1,20,0
+
+876,2,1.280,1,20,0
+
+886,2,1.300,1,20,0
+
+896,2,1.320,1,20,0
+
+906,2,1.340,1,20,0
+
+916,2,1.360,1,20,0
+
+926,2,1.380,1,20,0
+
+936,2,1.400,1,20,0
+
+946,2,1.420,1,20,0
+
+956,2,1.440,1,20,0
+
+966,2,1.460,1,20,0
+
+976,2,1.480,1,20,0
+
+986,4,1.280,1,20,0
+
+996,4,1.280,1,20,0
+
+1006,5,1.170,1,20,0
+
+1016,5,1.160,1,20,1
+
+1026,6,1.040,1,20,0
+
+1036,6,1.020,1,20,0
+
+1046,7,0.890,1,20,0
+
+1056,7,0.860,1,20,1
+
+1066,8,0.720,1,20,0
+
+1076,8,0.680,1,20,0
+
+1086,8,0.640,1,20,1
+
+1096,8,0.600,1,20,0
+
+1106,8,0.560,1,20,0
+
+1116,8,0.520,1,20,0
+
+1126,8,0.480,1,20,1
+
+1136,8,0.440,1,20,0
+
+1146,8,0.400,1,20,0
+
+1156,8,0.360,1,20,1
+
+1166,8,0.320,1,20,0
+
+1176,8,0.280,1,20,0
+
+1186,8,0.240,1,20,0
+
+1196,8,0.200,1,20,1
+
+1206,8,0.160,1,20,0
+
+1216,8,0.120,1,20,0
+
+1226,8,0.080,1,20,1
+
+1236,8,0.040,1,20,0
+
+1246,8,0.000,255,20,0
+
+1256,8,0.000,255,20,0
+
+1266,8,0.000,255,20,1
+
+1276,8,0.000,255,20,0
+
+1286,8,0.000,255,20,0
+
+1296,8,0.000,255,20,1
+
+1306,8,0.000,255,20,0
+
+1316,8,0.000,255,20,0
+
+1326,8,0.000,255,20,0
+
+1336,8,0.000,255,20,1
+
+1346,8,0.000,255,20,0
+
+1356,8,0.000,255,20,0
+
+1366,7,0.070,1,20,1
+
+1376,7,0.040,1,20,0
+
+1386,7,0.010,1,20,0
+
+1396,7,0.000,255,20,0
+
+W (1636) BUFFERING: Sequences Malform[DMA]! Expected Seq 147 but got 148. Attempting resync...
+
+1406,6,0.080,1,20,1
+
+1416,6,0.060,1,20,0
+
+1426,6,0.040,1,20,0
+
+W (1671) BUFFERING: Sequences Malform[DMA]! Expected Seq 149 but got 150. Attempting resync...
+
+1436,5,0.130,1,20,1
+
+1446,5,0.120,1,20,0
+
+1456,5,0.110,1,20,0
+
+1466,5,0.100,1,20,0
+
+W (1706) BUFFERING: Sequences Malform[DMA]! Expected Seq 151 but got 152. Attempting resync...
+
+1476,4,0.200,1,20,1
+
+1486,4,0.200,1,20,0
+
+1496,4,0.200,1,20,0
+
+1506,3,0.310,1,20,1
+
+1516,3,0.320,1,20,0
+
+1526,3,0.330,1,20,0
+
+1536,4,0.230,1,20,0
+
+W (1776) BUFFERING: Sequences Malform[DMA]! Expected Seq 154 but got 155. Attempting resync...
+
+1546,3,0.340,1,20,1
+
+1556,3,0.350,1,20,0
+
+1566,3,0.360,1,20,0
+
+1576,2,0.480,1,20,1
+
+1586,2,0.500,1,20,0
+
+1596,2,0.520,1,20,0
+
+1606,2,0.540,1,20,0
+
+1616,2,0.560,1,20,0
+
+1626,2,0.580,1,20,0
+
+1636,2,0.600,1,20,0
+
+1646,2,0.620,1,20,0
+
+1656,2,0.640,1,20,0
+
+1666,2,0.660,1,20,0
+
+1676,2,0.680,1,20,0
+
+1686,2,0.700,1,20,0
+
+1696,2,0.720,1,20,0
+
+1706,2,0.740,1,20,0
+
+1716,2,0.760,1,20,0
+
+1726,2,0.780,1,20,0
+
+1736,2,0.800,1,20,0
+
+1746,2,0.820,1,20,0
+
+1756,2,0.840,1,20,0
+
+1766,2,0.860,1,20,0
+
+1776,2,0.880,1,20,0
+
+1786,2,0.900,1,20,0
+
+1796,3,0.810,1,20,0
+
+1806,3,0.820,1,20,0
+
+1816,3,0.830,1,20,0
+
+1826,2,0.950,1,20,1
+
+1836,2,0.970,1,20,0
+
+1846,2,0.990,1,20,0
+
+1856,2,1.010,1,20,0
+
+1866,2,1.030,1,20,0
+
+1876,2,1.050,1,20,0
+
+1886,2,1.070,1,20,0
+
+1896,2,1.090,1,20,0
+
+1906,2,1.110,1,20,0
+
+1916,2,1.130,1,20,0
+
+1926,2,1.150,1,20,0
+
+1936,2,1.170,1,20,0
+
+1946,2,1.190,1,20,0
+
+1956,2,1.210,1,20,0
+
+1966,2,1.230,1,20,0
+
+1976,2,1.250,1,20,0
+
+1986,2,1.270,1,20,0
+
+1996,2,1.290,1,20,0
+
+2006,2,1.310,1,20,0
+
+2016,2,1.330,1,20,0
+
+2026,2,1.350,1,20,0
+
+2036,2,1.370,1,20,0
+
+2046,3,1.280,1,20,0
+
+2056,4,1.180,1,20,0
+
+2066,5,1.070,1,20,0
+
+2076,6,0.950,1,20,0
+
+2086,5,1.040,1,20,1
+
+2096,6,0.920,1,20,0
+
+2106,7,0.790,1,20,0
+
+2116,7,0.760,1,20,1
+
+2126,7,0.730,1,20,0
+
+2136,8,0.590,1,20,0
+
+2146,8,0.550,1,20,0
+
+2156,8,0.510,1,20,1
+
+2166,8,0.470,1,20,0
+
+2176,8,0.430,1,20,0
+
+2186,8,0.390,1,20,1
+
+2196,8,0.350,1,20,0
+
+2206,8,0.310,1,20,0
+
+2216,8,0.270,1,20,0
+
+2226,8,0.230,1,20,1
+
+2236,8,0.190,1,20,0
+
+2246,8,0.150,1,20,0
+
+2256,8,0.110,1,20,1
+
+2266,8,0.070,1,20,0
+
+2276,8,0.030,1,20,0
+
+2286,8,0.000,255,20,0
+
+2296,8,0.000,255,20,1
+
+2306,8,0.000,255,20,0
+
+2316,8,0.000,255,20,0
+
+2326,8,0.000,255,20,1
+
+2336,8,0.000,255,20,0
+
+2346,8,0.000,255,20,0
+
+2356,8,0.000,255,20,0
+
+2366,8,0.000,255,20,1
+
+2376,8,0.000,255,20,0
+
+2386,8,0.000,255,20,0
+
+2396,7,0.070,1,20,1
+
+2406,7,0.040,1,20,0
+
+2416,7,0.010,1,20,0
+
+2426,7,0.000,255,20,0
+
+2436,6,0.080,1,20,1
+
+2446,6,0.060,1,20,0
+
+2456,6,0.040,1,20,0
+
+W (2700) BUFFERING: Sequences Malform[DMA]! Expected Seq 169 but got 170. Attempting resync...
+
+2466,5,0.130,1,20,1
+
+2476,5,0.120,1,20,0
+
+2486,5,0.110,1,20,0
+
+2496,5,0.100,1,20,0
+
+W (2735) BUFFERING: Sequences Malform[DMA]! Expected Seq 171 but got 172. Attempting resync...
+
+2506,4,0.200,1,20,1
+
+2516,4,0.200,1,20,0
+
+2526,4,0.200,1,20,0
+
+W (2770) BUFFERING: Sequences Malform[DMA]! Expected Seq 173 but got 174. Attempting resync...
+
+2536,3,0.310,1,20,1
+
+2546,3,0.320,1,20,0
+
+2556,3,0.330,1,20,0
+
+2566,4,0.230,1,20,0
+
+2576,3,0.340,1,20,1
+
+2586,3,0.350,1,20,0
+
+2596,3,0.360,1,20,0
+
+2606,2,0.480,1,20,1
+
+2616,2,0.500,1,20,0
+
+2626,2,0.520,1,20,0
+
+2636,2,0.540,1,20,0
+
+2646,2,0.560,1,20,0
+
+2656,2,0.580,1,20,0
+
+2666,2,0.600,1,20,0
+
+2676,2,0.620,1,20,0
+
+2686,2,0.640,1,20,0
+
+2696,2,0.660,1,20,0
+
+2706,2,0.680,1,20,0
+
+2716,2,0.700,1,20,0
+
+2726,2,0.720,1,20,0
+
+2736,2,0.740,1,20,0
+
+2746,2,0.760,1,20,0
+
+2756,2,0.780,1,20,0
+
+2766,2,0.800,1,20,0
+
+2776,2,0.820,1,20,0
+
+2786,2,0.840,1,20,0
+
+2796,2,0.860,1,20,0
+
+2806,2,0.880,1,20,0
+
+2816,3,0.790,1,20,0
+
+2826,3,0.800,1,20,0
+
+2836,3,0.810,1,20,0
+
+2846,3,0.820,1,20,0
+
+2856,2,0.940,1,20,1
+
+2866,2,0.960,1,20,0
+
+2876,2,0.980,1,20,0
+
+2886,2,1.000,1,20,0
+
+2896,2,1.020,1,20,0
+
+2906,2,1.040,1,20,0
+
+2916,2,1.060,1,20,0
+
+2926,2,1.080,1,20,0
+
+2936,2,1.100,1,20,0
+
+2946,2,1.120,1,20,0
+
+2956,2,1.140,1,20,0
+
+2966,2,1.160,1,20,0
+
+2976,2,1.180,1,20,0
+
+2986,2,1.200,1,20,0
+
+2996,2,1.220,1,20,0
+
+3006,2,1.240,1,20,0
+
+3016,2,1.260,1,20,0
+
+3026,2,1.280,1,20,0
+
+3036,2,1.300,1,20,0
+
+3046,2,1.320,1,20,0
+
+3056,2,1.340,1,20,0
+
+3066,2,1.360,1,20,0
+
+3076,3,1.270,1,20,0
+
+3086,4,1.170,1,20,0
+
+3096,5,1.060,1,20,0
+
+3106,6,0.940,1,20,0
+
+3116,6,0.920,1,20,1
+
+3126,6,0.900,1,20,0
+
+3136,7,0.770,1,20,0
+
+3146,7,0.740,1,20,1
+
+3156,8,0.600,1,20,0
+
+3166,8,0.560,1,20,0
+
+3176,8,0.520,1,20,0
+
+3186,8,0.480,1,20,1
+
+3196,8,0.440,1,20,0
+
+3206,8,0.400,1,20,0
+
+3216,8,0.360,1,20,1
+
+3226,8,0.320,1,20,0
+
+3236,8,0.280,1,20,0
+
+3246,8,0.240,1,20,0
+
+3256,8,0.200,1,20,1
+
+3266,8,0.160,1,20,0
+
+3276,8,0.120,1,20,0
+
+3286,8,0.080,1,20,1
+
+3296,8,0.040,1,20,0
+
+3306,8,0.000,255,20,0
+
+3316,8,0.000,255,20,0
+
+3326,8,0.000,255,20,1
+
+3336,8,0.000,255,20,0
+
+3346,8,0.000,255,20,0
+
+3356,8,0.000,255,20,1
+
+3366,8,0.000,255,20,0
+
+3376,8,0.000,255,20,0
+
+3386,8,0.000,255,20,0
+
+3396,8,0.000,255,20,1
+
+3406,8,0.000,255,20,0
+
+3416,8,0.000,255,20,0
+
+3426,7,0.070,1,20,1
+
+3436,7,0.040,1,20,0
+
+3446,7,0.010,1,20,0
+
+3456,7,0.000,255,20,0
+
+3466,6,0.080,1,20,1
+
+3476,6,0.060,1,20,0
+
+3486,6,0.040,1,20,0
+
+W (3728) BUFFERING: Sequences Malform[DMA]! Expected Seq 189 but got 190. Attempting resync...
+
+3496,5,0.130,1,20,1
+
+3506,5,0.120,1,20,0
+
+3516,5,0.110,1,20,0
+
+3526,5,0.100,1,20,0
+
+W (3763) BUFFERING: Sequences Malform[DMA]! Expected Seq 191 but got 192. Attempting resync...
+
+3536,4,0.200,1,20,1
+
+3546,4,0.200,1,20,0
+
+3556,4,0.200,1,20,0
+
+W (3798) BUFFERING: Sequences Malform[DMA]! Expected Seq 193 but got 194. Attempting resync...
+
+3566,3,0.310,1,20,1
+
+3576,3,0.320,1,20,0
+
+3586,4,0.220,1,20,0
+
+3596,4,0.220,1,20,0
+
+3606,3,0.330,1,20,1
+
+3616,3,0.340,1,20,0
+
+3626,3,0.350,1,20,0
+
+3636,2,0.470,1,20,1
+
+3646,2,0.490,1,20,0
+
+3656,2,0.510,1,20,0
+
+3666,2,0.530,1,20,0
+
+3676,2,0.550,1,20,0
+
+3686,2,0.570,1,20,0
+
+3696,2,0.590,1,20,0
+
+3706,2,0.610,1,20,0
+
+3716,2,0.630,1,20,0
+
+3726,2,0.650,1,20,0
+
+3736,2,0.670,1,20,0
+
+3746,2,0.690,1,20,0
+
+3756,2,0.710,1,20,0
+
+3766,2,0.730,1,20,0
+
+3776,2,0.750,1,20,0
+
+3786,2,0.770,1,20,0
+</file>
+
 <file path="spi_master/main/spi_master_pipeline/spi_master.h">
 #pragma once
 
@@ -415,37 +1315,8 @@ include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 project(StreamForge)
 </file>
 
-<file path="shared/pid/pid.h">
-#pragma once
-
-
-typedef struct pid_ctrl_t {
-    float K_p;
-    float Ki_ts;
-    float e_prev;
-    float u_prev;
-    float u_max;
-    float r;
-
-} pid_ctrl_t;
-
-
-void pid_init(pid_ctrl_t *ctrl, float K_p, float Ki_ts, float e_prev, float u_prev, float u_max, float r);
-
-/*call if seeded*/
-void seed_pid(pid_ctrl_t *ctrl, float e_prev);
-
-/*update u*/
-float pid_update(pid_ctrl_t *ctrl, float N);
-</file>
-
 <file path="spi_master/sdkconfig.defaults">
 CONFIG_IDF_TARGET="esp32"
-CONFIG_FREERTOS_HZ=1000
-</file>
-
-<file path="spi_slave/sdkconfig.defaults">
-CONFIG_IDF_TARGET = "esp32s3"
 CONFIG_FREERTOS_HZ=1000
 </file>
 
@@ -621,6 +1492,35 @@ float pid_update(pid_ctrl_t *ctrl, float N) {
 }
 </file>
 
+<file path="shared/pid/pid.h">
+#pragma once
+
+
+typedef struct pid_ctrl_t {
+    float K_p;
+    float Ki_ts;
+    float e_prev;
+    float u_prev;
+    float u_max;
+    float r;
+
+} pid_ctrl_t;
+
+
+void pid_init(pid_ctrl_t *ctrl, float K_p, float Ki_ts, float e_prev, float u_prev, float u_max, float r);
+
+/*call if seeded*/
+void seed_pid(pid_ctrl_t *ctrl, float e_prev);
+
+/*update u*/
+float pid_update(pid_ctrl_t *ctrl, float N);
+</file>
+
+<file path="spi_slave/sdkconfig.defaults">
+CONFIG_IDF_TARGET="esp32s3"
+CONFIG_FREERTOS_HZ=1000
+</file>
+
 <file path="test_app/CMakeLists.txt">
 cmake_minimum_required(VERSION 3.16)
 
@@ -702,213 +1602,6 @@ class BufferPlant:
         return self.N
 </file>
 
-<file path="spi_slave/main/control/pid_task.h">
-#pragma once
-
-#include <inttypes.h>
-
-void pid_control_task(void *pv);
-void pid_recon_task(void *pv);
-</file>
-
-<file path="spi_master/main/spi_master_pipeline/spi_master.c">
-#include "spi_master.h"
-
-#include "driver/spi_master.h"
-#include "driver/gpio.h"
-#include <string.h>
-#include "esp_log.h"
-#include <assert.h>
-#include "esp_rom_crc.h"
-#include "esp_timer.h"
-
-#include "forge_err.h"
-#include "forge_log.h"
-#include "dma_mgr.h"
-
-//esp32 base
-#define MOSI GPIO_NUM_23
-#define MISO GPIO_NUM_19
-#define SCLK GPIO_NUM_18
-#define CS   GPIO_NUM_5
-
-#define PKT_PACE_IDX 2 //pkt to store the idx pace so sklave can see it
-
-static const char *TAG = "SPI_MASTER";
-
-spi_device_handle_t master_handle; 
-
-esp_err_t init_spi_bus(void) {
-    spi_bus_config_t bus_conf = {};
-    bus_conf.mosi_io_num = MOSI;
-    bus_conf.miso_io_num = MISO;
-    bus_conf.sclk_io_num = SCLK;
-    bus_conf.quadhd_io_num = -1;
-    bus_conf.quadwp_io_num = -1;
-    bus_conf.max_transfer_sz = 1024;
-    
-
-    esp_err_t ret;
-
-    
-    CHECK_ERR(ret = spi_bus_initialize(SPI2_HOST, &bus_conf, SPI_DMA_CH_AUTO), return ret); //error checking
-
-    mutex_log('E', TAG, "SPI Physical Bus Initialized Successfully.");
-
-    return ESP_OK;
-}
-
-esp_err_t init_spi_devs(void) {
-    spi_device_interface_config_t dev_conf = {
-        .clock_speed_hz = 1 * 1000 * 1000, //1mhz
-        .mode = 0,
-        .spics_io_num = CS, //cs gpio
-        .queue_size = 1, 
-    };
-
-    esp_err_t ret;
-
-    CHECK_ERR(ret = spi_bus_add_device(SPI2_HOST, &dev_conf, &master_handle), return ret);
-
-    mutex_log('I', TAG, "SPI Dev Interface Initialized Successfully.");
-
-    return ESP_OK;
-
-}
-
-spi_transaction_t init_trans(uint8_t *tx_buf, uint8_t *rx_buf, size_t p_size) { //since i want the ptr to the buffers not the values in it
-
-    spi_transaction_t _trans = {};
-    _trans.tx_buffer = tx_buf;
-    _trans.rx_buffer = rx_buf;
-    _trans.length = p_size * 8; //16 bytes, 8 bits per byte
-
-    return _trans; //also this is just a helper function to generate transactions. will be good for scale/when you want alot of transactions asyncrhonously
-
-}
-
-esp_err_t check_bufs(uint8_t* tx_buf, uint8_t* rx_buf, const char* msg) {
-
-    if (tx_buf == NULL || rx_buf == NULL) { //validation check 
-        mutex_log('E', TAG, msg);
-        free(tx_buf);
-        free(rx_buf);
-        return ESP_ERR_NO_MEM;
-    }
-
-    return ESP_OK;
-}
-
-esp_err_t scale_buf_alloc(uint8_t** tx_buf, uint8_t** rx_buf, size_t n_bufs, size_t bytes) {
-    
-    esp_err_t ret;
-
-    for(int i = 0; i<n_bufs; i++) { //allocating the bytes. n_bufs ius number of buffers were doing, which is equal to the trasnactions numnber
-        tx_buf[i] = dma_alloc(bytes);
-        rx_buf[i] = dma_alloc(bytes);
-
-        ret = check_bufs(tx_buf[i], rx_buf[i], "dma_alloc Pre loop failed. No Memory.");
-        if (ret != ESP_OK) return ret;
-    }
-
-    return ESP_OK;
-}
-
-
-
-void master_transmit_task(void *pv) { 
-
-    
-    static uint32_t pace_ms = 255; //current T_s
-    int64_t t_loop_start = esp_timer_get_time(); //timestamp for when master actually starts
-
-
-    size_t packet_size = 16; //16 for 16 bytes
-    esp_err_t ret;
-
-    spi_transaction_t _trans[t_n]; //arr of transactions
-    spi_transaction_t *trans_addr[t_n];
-
-    uint8_t tx_data[packet_size];
-
-    uint8_t *tx_buf[t_n]; //ptrs to the buffers were gonna allocate later
-    uint8_t *rx_buf[t_n];
-    static uint8_t val = 0;
-
-    tx_data[0] = MAGIC_BYTE;
-
-
-    //allocating bufs then checking if any of the buf allocs failed
-    ret = scale_buf_alloc(tx_buf, rx_buf, t_n, packet_size);
-    if (ret != ESP_OK) vTaskDelete(NULL);
-
-
-    //initializing and scaling transactions and configuring em
-    for(int i = 0; i<t_n; i++) { 
-        _trans[i] = init_trans(tx_buf[i], rx_buf[i], packet_size);
-    }
-
-    static int i = 1;
-
-    for(;;) {
-
-        //generating tx data arr values. 1-13 for data, 13-15 for crc
-        for(int n = 1; n<DATA_SIZE; n++) tx_data[n] = (uint8_t)val;
-        i++;
-        val++; //seq 
-        
-        //echo pace to slave
-        if(pace_ms != 20 && (esp_timer_get_time() - t_loop_start) > 3000000) { //only run 20 ms after
-            pace_ms = 20;
-        }
-        tx_data[PKT_PACE_IDX] = (uint8_t)pace_ms;  //store pace
-
-        uint16_t crc_val = esp_rom_crc16_le(0, tx_data, PKT_SIZE - 2);
-
-        tx_data[PKT_SIZE - 2] = (uint8_t)(crc_val & 0xFF); //low byte
-        tx_data[PKT_SIZE - 1] = (uint8_t)(crc_val >> 8 & 0xFF); //high byte
-
-        //clearing rx bufs and copying tx data into the allocated buf
-        for(int i = 0; i<t_n; i++) {
-            memcpy(tx_buf[i], tx_data, packet_size);
-            memset(rx_buf[i], 0x00, packet_size);
-        }
-
-        for(int k = 0; k<t_n; k++) { //queuing all transactions and getting the addr of all
-            CHECK_ERR(ret = spi_device_queue_trans(master_handle,&_trans[k], portMAX_DELAY), vTaskDelete(NULL));
-            trans_addr[k] = &_trans[k];
-        }
-        mutex_log('I', TAG, "All transactions successfully queued. Results incoming...");
-
-        for(int i = 0; i<t_n; i++) { //getting reuslt 
-            CHECK_ERR(ret = spi_device_get_trans_result(master_handle,&trans_addr[i], portMAX_DELAY), vTaskDelete(NULL));
-            printf("Transaction buffer %d: ", i+1);
-            ESP_LOG_BUFFER_HEX(TAG, tx_buf[i], packet_size);
-        }
-
-        //read pid cmd sent from slave to then adjust 
-        uint8_t cmd = rx_buf[0][PKT_PACE_IDX];
-        if(cmd != 0) pace_ms = cmd;
-
-        //resetting bufs to 0 so we can reuse them for all trans 
-        for(int i = 0; i<t_n; i++) {
-            memset(tx_buf[i], 0x00, packet_size);
-            memset(rx_buf[i], 0x00, packet_size);
-        }
-        
-        
-        vTaskDelay(pdMS_TO_TICKS(pace_ms)); //actuator
-    }
-
-    for(int i = 0; i<t_n; i++) { //freeing
-        free(tx_buf[i]);
-        free(rx_buf[i]);
-    }
-
-    
-}
-</file>
-
 <file path="spi_master/main/main.c">
 #include "driver/spi_master.h"
 #include "driver/spi_slave.h"
@@ -938,6 +1631,15 @@ void app_main(void) {
     xTaskCreatePinnedToCore(master_transmit_task, "MasterTransmit", 8192, NULL, 5, NULL, 1);
     
 }
+</file>
+
+<file path="spi_slave/main/control/pid_task.h">
+#pragma once
+
+#include <inttypes.h>
+
+void pid_control_task(void *pv);
+void pid_recon_task(void *pv);
 </file>
 
 <file path="test_app/main/fff.h">
@@ -1052,6 +1754,201 @@ typedef struct {
 } pipeline_ctx_t;
 </file>
 
+<file path="spi_master/main/spi_master_pipeline/spi_master.c">
+#include "spi_master.h"
+
+#include "driver/spi_master.h"
+#include "driver/gpio.h"
+#include <string.h>
+#include "esp_log.h"
+#include <assert.h>
+#include "esp_rom_crc.h"
+#include "esp_timer.h"
+
+#include "forge_err.h"
+#include "forge_log.h"
+#include "dma_mgr.h"
+
+//esp32 base
+#define MOSI GPIO_NUM_23
+#define MISO GPIO_NUM_19
+#define SCLK GPIO_NUM_18
+#define CS   GPIO_NUM_5
+
+#define PKT_PACE_IDX 2 //pkt to store the idx pace so sklave can see it
+
+static const char *TAG = "SPI_MASTER";
+
+spi_device_handle_t master_handle; 
+
+esp_err_t init_spi_bus(void) {
+    spi_bus_config_t bus_conf = {};
+    bus_conf.mosi_io_num = MOSI;
+    bus_conf.miso_io_num = MISO;
+    bus_conf.sclk_io_num = SCLK;
+    bus_conf.quadhd_io_num = -1;
+    bus_conf.quadwp_io_num = -1;
+    bus_conf.max_transfer_sz = 1024;
+    
+
+    esp_err_t ret;
+
+    
+    CHECK_ERR(ret = spi_bus_initialize(SPI2_HOST, &bus_conf, SPI_DMA_CH_AUTO), return ret); //error checking
+
+    mutex_log('E', TAG, "SPI Physical Bus Initialized Successfully.");
+
+    return ESP_OK;
+}
+
+esp_err_t init_spi_devs(void) {
+    spi_device_interface_config_t dev_conf = {
+        .clock_speed_hz = 1 * 1000 * 1000, //1mhz
+        .mode = 0,
+        .spics_io_num = CS, //cs gpio
+        .queue_size = 1, 
+    };
+
+    esp_err_t ret;
+
+    CHECK_ERR(ret = spi_bus_add_device(SPI2_HOST, &dev_conf, &master_handle), return ret);
+
+    mutex_log('I', TAG, "SPI Dev Interface Initialized Successfully.");
+
+    return ESP_OK;
+
+}
+
+spi_transaction_t init_trans(uint8_t *tx_buf, uint8_t *rx_buf, size_t p_size) { //since i want the ptr to the buffers not the values in it
+
+    spi_transaction_t _trans = {};
+    _trans.tx_buffer = tx_buf;
+    _trans.rx_buffer = rx_buf;
+    _trans.length = p_size * 8; //16 bytes, 8 bits per byte
+
+    return _trans; //also this is just a helper function to generate transactions. will be good for scale/when you want alot of transactions asyncrhonously
+
+}
+
+esp_err_t check_bufs(uint8_t* tx_buf, uint8_t* rx_buf, const char* msg) {
+
+    if (tx_buf == NULL || rx_buf == NULL) { //validation check 
+        mutex_log('E', TAG, msg);
+        free(tx_buf);
+        free(rx_buf);
+        return ESP_ERR_NO_MEM;
+    }
+
+    return ESP_OK;
+}
+
+esp_err_t scale_buf_alloc(uint8_t** tx_buf, uint8_t** rx_buf, size_t n_bufs, size_t bytes) {
+    
+    esp_err_t ret;
+
+    for(int i = 0; i<n_bufs; i++) { //allocating the bytes. n_bufs ius number of buffers were doing, which is equal to the trasnactions numnber
+        tx_buf[i] = dma_alloc(bytes);
+        rx_buf[i] = dma_alloc(bytes);
+
+        ret = check_bufs(tx_buf[i], rx_buf[i], "dma_alloc Pre loop failed. No Memory.");
+        if (ret != ESP_OK) return ret;
+    }
+
+    return ESP_OK;
+}
+
+
+
+void master_transmit_task(void *pv) { 
+
+    
+    uint32_t pace_ms = 255; //current T_s
+    int64_t t_loop_start = esp_timer_get_time(); //timestamp for when master actually starts
+
+
+    size_t packet_size = 16; //16 for 16 bytes
+    esp_err_t ret;
+
+    spi_transaction_t _trans[t_n]; //arr of transactions
+    spi_transaction_t *trans_addr[t_n];
+
+    uint8_t tx_data[packet_size];
+
+    uint8_t *tx_buf[t_n]; //ptrs to the buffers were gonna allocate later
+    uint8_t *rx_buf[t_n];
+    static uint8_t val = 0;
+
+    tx_data[0] = MAGIC_BYTE;
+
+
+    //allocating bufs then checking if any of the buf allocs failed
+    ret = scale_buf_alloc(tx_buf, rx_buf, t_n, packet_size);
+    if (ret != ESP_OK) vTaskDelete(NULL);
+
+
+    //initializing and scaling transactions and configuring em
+    for(int i = 0; i<t_n; i++) { 
+        _trans[i] = init_trans(tx_buf[i], rx_buf[i], packet_size);
+    }
+
+    static int i = 1;
+
+    for(;;) {
+
+        //generating tx data arr values. 1-13 for data, 13-15 for crc
+        for(int n = 1; n<DATA_SIZE; n++) tx_data[n] = (uint8_t)val;
+        i++;
+        val++; //seq 
+        
+    
+        tx_data[PKT_PACE_IDX] = (uint8_t)pace_ms;  //store pace
+
+        uint16_t crc_val = esp_rom_crc16_le(0, tx_data, PKT_SIZE - 2);
+
+        tx_data[PKT_SIZE - 2] = (uint8_t)(crc_val & 0xFF); //low byte
+        tx_data[PKT_SIZE - 1] = (uint8_t)(crc_val >> 8 & 0xFF); //high byte
+
+        //clearing rx bufs and copying tx data into the allocated buf
+        for(int i = 0; i<t_n; i++) {
+            memcpy(tx_buf[i], tx_data, packet_size);
+            memset(rx_buf[i], 0x00, packet_size);
+        }
+
+        for(int k = 0; k<t_n; k++) { //queuing all transactions and getting the addr of all
+            CHECK_ERR(ret = spi_device_queue_trans(master_handle,&_trans[k], portMAX_DELAY), vTaskDelete(NULL));
+            trans_addr[k] = &_trans[k];
+        }
+        mutex_log('I', TAG, "All transactions successfully queued. Results incoming...");
+
+        for(int i = 0; i<t_n; i++) { //getting reuslt 
+            CHECK_ERR(ret = spi_device_get_trans_result(master_handle,&trans_addr[i], portMAX_DELAY), vTaskDelete(NULL));
+            printf("Transaction buffer %d: ", i+1);
+            ESP_LOG_BUFFER_HEX(TAG, tx_buf[i], packet_size);
+        }
+
+        //read pid cmd sent from slave to then adjust 
+        uint8_t cmd = rx_buf[0][PKT_PACE_IDX];
+        if(cmd != 0) pace_ms = cmd;
+
+        //resetting bufs to 0 so we can reuse them for all trans 
+        for(int i = 0; i<t_n; i++) {
+            memset(tx_buf[i], 0x00, packet_size);
+            memset(rx_buf[i], 0x00, packet_size);
+        }
+        
+        
+        vTaskDelay(pdMS_TO_TICKS(pace_ms)); //actuator
+    }
+
+    for(int i = 0; i<t_n; i++) { //freeing
+        free(tx_buf[i]);
+        free(rx_buf[i]);
+    }
+
+    
+}
+</file>
+
 <file path="spi_master/main/CMakeLists.txt">
 idf_component_register(SRCS "main.c"
                             "spi_master_pipeline/spi_master.c"
@@ -1068,26 +1965,6 @@ idf_component_register(SRCS "main.c"
                              esp_timer
                              
                              
-                    )
-</file>
-
-<file path="spi_slave/main/CMakeLists.txt">
-idf_component_register(SRCS "main.c"
-                            "spi_slave_pipeline/spi_slave.c"
-                            "control/pid_task.c"
-                            "buffering/buf_mgr.c"
-                            "../../shared/utils/forge_log.c"
-                            "../../shared/utils/dma_mgr.c"
-                        
-                    INCLUDE_DIRS "."
-                                 "spi_slave_pipeline"
-                                 "buffering"
-                                 "control"
-                                 "../../shared/pid" 
-                                 "../../shared/utils"
-                    REQUIRES driver
-                             esp_timer
-                             esp_rom
                     )
 </file>
 
@@ -1126,6 +2003,27 @@ pkt_result_t process_received_packet(AppBuffer *finished_buf, bool *synced);
 void consumer_task(void* pv);
 void buf_setup(void);
 void print_stress_results(void);
+</file>
+
+<file path="spi_slave/main/CMakeLists.txt">
+idf_component_register(SRCS "main.c"
+                            "spi_slave_pipeline/spi_slave.c"
+                            "control/pid_task.c"
+                            "buffering/buf_mgr.c"
+                            "../../shared/utils/forge_log.c"
+                            "../../shared/utils/dma_mgr.c"
+                            "../../shared/pid/pid.c"
+                        
+                    INCLUDE_DIRS "."
+                                 "spi_slave_pipeline"
+                                 "buffering"
+                                 "control"
+                                 "../../shared/pid" 
+                                 "../../shared/utils"
+                    REQUIRES driver
+                             esp_timer
+                             esp_rom
+                    )
 </file>
 
 <file path="test_app/main/main.c">
@@ -1243,146 +2141,6 @@ class PidController:
             u = self.u_max
 
         return u
-</file>
-
-<file path="spi_slave/main/control/pid_task.c">
-#include "pid_task.h"
-#include "buf_mgr.h"
-#include "app_types.h"
-#include "pid.h"
-
-#include "freertos/FreeRTOS.h"
-#include "freertos/task.h"
-#include "esp_timer.h"
-#include <stdio.h>
-
-
-#define TS_MS 10
-
-#define K_P 0.10f
-#define KI_TS 0.01f
-#define U_MAX 2.0f
-#define R 4.0f
-
-static uint8_t u_to_pace_ms(float u) {
-    //turn u to pace ms
-    if(u <= 0.0f) return 255;  //return slowest rate we can do if u is at an impossible value 
-    float ms = u/(float)TS_MS;
-    //clamping ms
-    if(ms < 1.0f) ms = 1.0f;
-    if(ms > 255) ms = 255.0f;
-
-    return (uint8_t)(ms + 0.5f); //rounding otherwise itll truncate
-}
-
-void pid_control_task(void *pv) {
-    pipeline_ctx_t *ctx = (pipeline_ctx_t *)pv;
-    assert(ctx != NULL);
-    static pid_ctrl_t s_pid;
-
-
-    //pid ctrl config
-    pid_init(&s_pid, K_P, KI_TS, 0.0f, /*u_prev: 35 is the delay d*/(float)TS_MS/35.0f, U_MAX, R);
-
-    TickType_t t_prev = xTaskGetTickCount(); //timestamp for T_s delay
-    
-    uint32_t d_prev = ctx->s_pkts_done;
-
-    printf("t_n,N_k,u_k,pace_cmd,pace_seen,d_k\n");
-    for(;;) {        
-        uint32_t N_k = get_pipeline_occupancy();
-        
-        //set pace cmd by finding u
-        float u_k = pid_update(&s_pid, (float)N_k);
-        ctx->pace_cmd = u_to_pace_ms(u_k);
-
-        //find d_k
-        uint32_t done = ctx->s_pkts_done;
-        uint32_t d_k = done - d_prev;
-        d_prev = done;
-
-
-        printf("%lld,%lu,%.3f,%u,%u,%lu\n",
-                (long long)(esp_timer_get_time()/1000), (unsigned long)N_k, (double)u_k, (unsigned)ctx->pace_cmd, (unsigned)ctx->pace_seen, (unsigned long)d_k);
-       
-        vTaskDelayUntil(&t_prev, pdMS_TO_TICKS(TS_MS));
-    }
-
-    
-
-}
-
-void pid_recon_task(void *pv) {
-    pipeline_ctx_t *ctx = (pipeline_ctx_t *)pv;
-
-    pid_ctrl_t s_pid;
-    pid_init(&s_pid, K_P, KI_TS, 0.0f, TS_MS, U_MAX, R);
-
-    uint64_t t_resp_ms = 0; //response time to cmd
-    uint64_t t_cmd_switch_ms = 0;
-
-    uint32_t N_prev = 2; //primed floor
-    TickType_t last = xTaskGetTickCount();
-    uint32_t pkts_prev = 0;
-
-    uint32_t done_prev = 0;
-    
-
-    printf("t_ms,N,pace_seen,pkts\n"); //csv header
-
-    for(;;) {
-        uint64_t now_ms = esp_timer_get_time()/1000;
-
-        //find last packets
-        uint32_t N_k = get_pipeline_occupancy(); 
-        uint32_t pkts_total = ctx->pkts_total;
-        uint8_t curr_pace = ctx->pace_seen; //current pace
-        //as soon as t_pace switches to 20 we log the timestamp
-        if(t_cmd_switch_ms == 0 && curr_pace == 20) t_cmd_switch_ms = now_ms;
-
-        uint32_t delta_pkts = pkts_total - pkts_prev;
-        pkts_prev = pkts_total; //updating last
-
-
-        //first time n goes above baseline but saturating
-        if(t_cmd_switch_ms != 0 && t_resp_ms == 0 && N_k > N_prev && N_k > 3) {
-            t_resp_ms = now_ms;
-          //  printf("# T_d = %" PRIu64 " ms (t_cmd=%" PRIu64 ", t_resp=%" PRIu64 ")\n",
-           //     (t_resp_ms - t_cmd_switch_ms), t_cmd_switch_ms, t_resp_ms);
-        }
-
-        //finding d
-        uint32_t done_total = ctx->s_pkts_done;
-        uint32_t delta_d = done_total - done_prev;
-        done_prev = done_total;
-
-        int64_t snapshot_ms =  esp_timer_get_time()/1000;
-       // printf("%" PRId64 ", N_k: %" PRIu32 ", pace: %" PRIu8 ", pkts/sec: %" PRIu32 ", delta_d: %" PRIu32 "\n",
-       //snapshot_ms, N_k, curr_pace, delta_pkts, delta_d);
-
-        static uint32_t win_ticks = 0;
-        static uint32_t win_done_start = 0;
-
-        if (win_ticks == 0) {
-            win_done_start = ctx->s_pkts_done;
-        }
-        win_ticks++;
-
-        if (win_ticks >= 100) { // every 100 ticks (1.0 s)
-            uint32_t completed = ctx->s_pkts_done - win_done_start;
-            float d_est = (float)completed / (float)win_ticks;
-            printf("# window=%lu ticks, completed=%lu -> d = %.4f pkts/tick\n",
-                (unsigned long)win_ticks, (unsigned long)completed, d_est);
-            win_ticks = 0;
-        }
-
-        //making sure it doesnt poll the cpu every picosecond
-        N_prev = N_k;
-        vTaskDelayUntil(&last, pdMS_TO_TICKS(TS_MS));
-
-    }
-
-}
 </file>
 
 <file path="spi_slave/main/spi_slave_pipeline/spi_slave.c">
@@ -2010,6 +2768,171 @@ Potential extensions include:
 These are intentionally secondary to keeping the core pipeline understandable and reliable.
 </file>
 
+<file path="spi_slave/main/control/pid_task.c">
+#include "pid_task.h"
+#include "buf_mgr.h"
+#include "app_types.h"
+#include "pid.h"
+
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "esp_timer.h"
+#include <stdio.h>
+
+
+#define TS_MS 10
+#define PACE_FASTEST_MS 5.0f
+#define PACE_SLOWEST_MS 80.0f
+
+#define K_P   0.04f
+#define KI_TS 0.0015f
+#define U_MAX ((float)TS_MS / PACE_FASTEST_MS) 
+#define U_MIN ((float)TS_MS/PACE_SLOWEST_MS)
+#define R 4.0f
+
+static uint8_t u_to_pace_ms(float u) {
+    //turn u to pace ms. and clampiung u
+    if(u <= 0.0f) return (uint8_t)PACE_SLOWEST_MS;  //return slowest rate we can do if u is at an impossible value 
+    if(u>= U_MAX) return (uint8_t)PACE_FASTEST_MS; 
+    
+    float ms = (float)TS_MS/u;
+    //clamping ms
+    if(ms < PACE_SLOWEST_MS) ms = PACE_SLOWEST_MS;
+    if(ms > PACE_FASTEST_MS) ms = PACE_FASTEST_MS;
+
+    return (uint8_t)(ms + 0.5f); //rounding otherwise itll truncate
+}
+
+void pid_control_task(void *pv) {
+    pipeline_ctx_t *ctx = (pipeline_ctx_t *)pv;
+    assert(ctx != NULL);
+    static pid_ctrl_t s_pid;
+
+
+    //pid ctrl config
+    pid_init(&s_pid, K_P, KI_TS, 0.0f, /*u_prev: 35 is the delay d*/(float)TS_MS/35.0f, U_MAX, R);
+
+    TickType_t t_prev = xTaskGetTickCount(); //timestamp for T_s delay
+    
+    uint32_t d_prev = ctx->s_pkts_done;
+
+    bool link_active = false;
+
+    printf("t_n,N_k,u_k,pace_cmd,pace_seen,d_k\n");
+    for(;;) {        
+        uint32_t N_k = get_pipeline_occupancy();
+        
+        //if the link isnt actually active, dont integrate. keep at eq until we link
+        if(ctx->pace_seen == 0) {
+            ctx->pace_cmd = 35;
+            vTaskDelayUntil(&t_prev, pdMS_TO_TICKS(TS_MS));
+
+            continue; //ch4ecking again next sample
+        }
+
+        //ONLY integrating when active
+        if(!link_active) {
+            seed_pid(&s_pid, R - (float)N_k); //e_prev should be 0 
+            //finding u0
+            float u0 = (float)TS_MS/(float)ctx->pace_seen;
+            s_pid.u_prev = u0;
+
+            link_active = true;
+        }
+
+        //set pace cmd by finding u
+        float u_k = pid_update(&s_pid, (float)N_k);
+        ctx->pace_cmd = u_to_pace_ms(u_k);
+
+        //find d_k
+        uint32_t done = ctx->s_pkts_done;
+        uint32_t d_k = done - d_prev;
+        d_prev = done;
+
+
+        printf("t_ms:%lld, N: %lu, u: %.3f, pace_cmd:%u, pace_seen:%u, d_k: %lu\n",
+                (long long)(esp_timer_get_time()/1000), (unsigned long)N_k, (double)u_k, (unsigned)ctx->pace_cmd, (unsigned)ctx->pace_seen, (unsigned long)d_k);
+       
+        vTaskDelayUntil(&t_prev, pdMS_TO_TICKS(TS_MS));
+    }
+
+    
+
+}
+
+void pid_recon_task(void *pv) {
+    pipeline_ctx_t *ctx = (pipeline_ctx_t *)pv;
+
+    pid_ctrl_t s_pid;
+    pid_init(&s_pid, K_P, KI_TS, 0.0f, TS_MS, U_MAX, R);
+
+    uint64_t t_resp_ms = 0; //response time to cmd
+    uint64_t t_cmd_switch_ms = 0;
+
+    uint32_t N_prev = 2; //primed floor
+    TickType_t last = xTaskGetTickCount();
+    uint32_t pkts_prev = 0;
+
+    uint32_t done_prev = 0;
+    
+
+    printf("t_ms,N,pace_seen,pkts\n"); //csv header
+
+    for(;;) {
+        uint64_t now_ms = esp_timer_get_time()/1000;
+
+        //find last packets
+        uint32_t N_k = get_pipeline_occupancy(); 
+        uint32_t pkts_total = ctx->pkts_total;
+        uint8_t curr_pace = ctx->pace_seen; //current pace
+        //as soon as t_pace switches to 20 we log the timestamp
+        if(t_cmd_switch_ms == 0 && curr_pace == 20) t_cmd_switch_ms = now_ms;
+
+        uint32_t delta_pkts = pkts_total - pkts_prev;
+        pkts_prev = pkts_total; //updating last
+
+
+        //first time n goes above baseline but saturating
+        if(t_cmd_switch_ms != 0 && t_resp_ms == 0 && N_k > N_prev && N_k > 3) {
+            t_resp_ms = now_ms;
+          //  printf("# T_d = %" PRIu64 " ms (t_cmd=%" PRIu64 ", t_resp=%" PRIu64 ")\n",
+           //     (t_resp_ms - t_cmd_switch_ms), t_cmd_switch_ms, t_resp_ms);
+        }
+
+        //finding d
+        uint32_t done_total = ctx->s_pkts_done;
+        uint32_t delta_d = done_total - done_prev;
+        done_prev = done_total;
+
+        int64_t snapshot_ms =  esp_timer_get_time()/1000;
+       // printf("%" PRId64 ", N_k: %" PRIu32 ", pace: %" PRIu8 ", pkts/sec: %" PRIu32 ", delta_d: %" PRIu32 "\n",
+       //snapshot_ms, N_k, curr_pace, delta_pkts, delta_d);
+
+        static uint32_t win_ticks = 0;
+        static uint32_t win_done_start = 0;
+
+        if (win_ticks == 0) {
+            win_done_start = ctx->s_pkts_done;
+        }
+        win_ticks++;
+
+        if (win_ticks >= 100) { // every 100 ticks (1.0 s)
+            uint32_t completed = ctx->s_pkts_done - win_done_start;
+            float d_est = (float)completed / (float)win_ticks;
+            printf("# window=%lu ticks, completed=%lu -> d = %.4f pkts/tick\n",
+                (unsigned long)win_ticks, (unsigned long)completed, d_est);
+            win_ticks = 0;
+        }
+
+        //making sure it doesnt poll the cpu every picosecond
+        N_prev = N_k;
+        vTaskDelayUntil(&last, pdMS_TO_TICKS(TS_MS));
+
+    }
+
+}
+</file>
+
 <file path="test_app/main/test_crc.c">
 #include "unity.h"
 #include "fff.h"
@@ -2154,7 +3077,7 @@ MASTER_CHIP = esp32
 SLAVE_CHIP = esp32s3
 
 .PHONY: mon-slave mon-master mon-test flash-master flash-slave flash-test build-master build-slave build-test build clean-master clean-slave clean-test clean
-.PHONY: sweep-ki sweep-vel intern test-bench menu-master menu-slave menu-test
+.PHONY: sweep-ki sweep-vel intern test-bench menu-master menu-slave menu-test log-slave
 
 #overarching targets involving both master and slave
 all: build
@@ -2162,6 +3085,8 @@ all: build
 build: build-master build-slave build-test
 
 clean: clean-master clean-slave clean-test
+
+
 
 sweep-ki:
 	cmd /c start "" sim\sweep_ki.png
@@ -2177,6 +3102,9 @@ test-bench:
 
 set-targets:
 	$(IDF) -C $(MASTER_DIR) set-target $(MASTER_CHIP)
+
+log-slave: flash-slave
+	$(IDF) -C $(SLAVE_DIR) -p $(PORT_SLAVE) monitor | powershell -NoProfile -Command "$$input | Tee-Object -FilePath sim/hw_run.csv"
 	$(IDF) -C $(SLAVE_DIR) set-target $(SLAVE_CHIP)
 
 #utility
