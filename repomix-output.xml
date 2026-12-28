@@ -709,6 +709,25 @@ class BufferPlant:
         return self.N
 </file>
 
+<file path="shared/utils/app_types.h">
+#pragma once
+#include <inttypes.h>
+
+
+typedef struct {
+    uint8_t id;
+    uint8_t *tx_buf;
+    uint8_t *rx_buf;
+} AppBuffer;
+
+typedef struct {
+    volatile uint8_t pace_cmd; 
+    volatile uint8_t pace_seen;
+    volatile uint32_t pkts_total;
+    volatile uint32_t s_pkts_done;
+} pipeline_ctx_t;
+</file>
+
 <file path="spi_master/main/spi_master_pipeline/spi_master.c">
 #include "spi_master.h"
 
@@ -859,7 +878,7 @@ void master_transmit_task(void *pv) {
         if(pace_ms != 20 && (esp_timer_get_time() - t_loop_start) > 3000000) { //only run 20 ms after
             pace_ms = 20;
         }
-        tx_data[PKT_PACE_IDX] = (uint8_t)pace_ms; 
+        tx_data[PKT_PACE_IDX] = (uint8_t)pace_ms;  //store pace
 
         uint16_t crc_val = esp_rom_crc16_le(0, tx_data, PKT_SIZE - 2);
 
@@ -905,24 +924,6 @@ void master_transmit_task(void *pv) {
 
     
 }
-</file>
-
-<file path="shared/utils/app_types.h">
-#pragma once
-#include <inttypes.h>
-
-
-typedef struct {
-    uint8_t id;
-    uint8_t *tx_buf;
-    uint8_t *rx_buf;
-} AppBuffer;
-
-typedef struct {
-    volatile uint8_t pace_cmd; 
-    volatile uint8_t pace_seen;
-    volatile uint32_t pkts_total;
-} pipeline_ctx_t;
 </file>
 
 <file path="spi_master/main/main.c">
@@ -1088,29 +1089,52 @@ void pid_task(void *pv) {
 void pid_recon_task(void *pv) {
     pipeline_ctx_t *ctx = (pipeline_ctx_t *)pv;
 
+    uint64_t t_resp_ms = 0; //response time to cmd
+    uint64_t t_cmd_switch_ms = 0;
+
+    uint32_t N_prev = 2; //primed floor
     TickType_t last = xTaskGetTickCount();
     uint32_t pkts_prev = 0;
+
+    uint32_t done_prev = 0;
+    
 
     printf("t_ms,N,pace_seen,pkts\n"); //csv header
 
     for(;;) {
+        uint64_t now_ms = esp_timer_get_time()/1000;
+
         //find last packets
         uint32_t N_k = get_pipeline_occupancy(); 
         uint32_t pkts_total = ctx->pkts_total;
         uint8_t curr_pace = ctx->pace_seen; //current pace
-        
+        //as soon as t_pace switches to 20 we log the timestamp
+        if(t_cmd_switch_ms == 0 && curr_pace == 20) t_cmd_switch_ms = now_ms;
 
         uint32_t delta_pkts = pkts_total - pkts_prev;
         pkts_prev = pkts_total; //updating last
 
 
-        printf("%" PRId64 ",%lu,%u,%lu\n",
-               esp_timer_get_time() / 1000, //time elapsed in ms
-               (unsigned long)N_k,
-               (unsigned)curr_pace,
-               (unsigned long)delta_pkts);
+        //first time n goes above baseline but saturating
+        if(t_cmd_switch_ms != 0 && t_resp_ms == 0 && N_k > N_prev && N_k > 3) {
+            t_resp_ms = now_ms;
+            printf("# T_d = %" PRIu64 " ms (t_cmd=%" PRIu64 ", t_resp=%" PRIu64 ")\n",
+                (t_resp_ms - t_cmd_switch_ms), t_cmd_switch_ms, t_resp_ms);
+        }
+
+        //finding d
+        uint32_t done_total = ctx->s_pkts_done;
+        uint32_t delta_d = done_total - done_prev;
+        done_prev = done_total;
+
+        int64_t snapshot_ms =  esp_timer_get_time()/1000;
+        printf("%" PRId64 ", N_k: %" PRIu32 ", pace: %" PRIu8 ", pkts/sec: %" PRIu32 ", delta_d: %" PRIu32 "\n",
+       snapshot_ms, N_k, curr_pace, delta_pkts, delta_d);
+
+        
 
         //making sure it doesnt poll the cpu every picosecond
+        N_prev = N_k;
         vTaskDelayUntil(&last, pdMS_TO_TICKS(TS_MS));
 
     }
@@ -1308,6 +1332,26 @@ void slave_transmit_task(void *pv) {
 }
 </file>
 
+<file path="spi_slave/main/CMakeLists.txt">
+idf_component_register(SRCS "main.c"
+                            "spi_slave_pipeline/spi_slave.c"
+                            "control/pid_task.c"
+                            "buffering/buf_mgr.c"
+                            "../../shared/utils/forge_log.c"
+                            "../../shared/utils/dma_mgr.c"
+                        
+                    INCLUDE_DIRS "."
+                                 "spi_slave_pipeline"
+                                 "buffering"
+                                 "control"
+                                 "../../shared/pid" 
+                                 "../../shared/utils"
+                    REQUIRES driver
+                             esp_timer
+                             esp_rom
+                    )
+</file>
+
 <file path="test_app/main/main.c">
 #include "unity.h"
 
@@ -1423,26 +1467,6 @@ class PidController:
             u = self.u_max
 
         return u
-</file>
-
-<file path="spi_slave/main/CMakeLists.txt">
-idf_component_register(SRCS "main.c"
-                            "spi_slave_pipeline/spi_slave.c"
-                            "control/pid_task.c"
-                            "buffering/buf_mgr.c"
-                            "../../shared/utils/forge_log.c"
-                            "../../shared/utils/dma_mgr.c"
-                        
-                    INCLUDE_DIRS "."
-                                 "spi_slave_pipeline"
-                                 "buffering"
-                                 "control"
-                                 "../../shared/pid" 
-                                 "../../shared/utils"
-                    REQUIRES driver
-                             esp_timer
-                             esp_rom
-                    )
 </file>
 
 <file path="test_app/main/CMakeLists.txt">
@@ -2350,9 +2374,6 @@ if __name__ == "__main__":
 static const char* TAG = "BUFFERING";
 
 static pipeline_stats_t p_stats;
-volatile uint8_t  s_pace_seen = 0;
-volatile uint32_t s_pkt_cnt = 0;
-
 size_t start_heap = 0;
 size_t runtime_baseline_heap = 0;
 
@@ -2397,7 +2418,7 @@ pkt_result_t process_received_packet(AppBuffer *finished_buf, bool *synced) {
     uint16_t actual_crc = esp_rom_crc16_le(0, finished_buf->rx_buf, DATA_SIZE);
 
     if(exp_crc != actual_crc) {
-        mutex_log('W', TAG, "CRC - Malformed packet detected! Dropping frame.");
+       // mutex_log('W', TAG, "CRC - Malformed packet detected! Dropping frame.");
         memset(finished_buf->rx_buf, 0x00, PKT_SIZE);
         memset(finished_buf->tx_buf, 0x00, PKT_SIZE);
         p_stats.crc_malf++;
@@ -2413,7 +2434,7 @@ pkt_result_t process_received_packet(AppBuffer *finished_buf, bool *synced) {
     if((*synced) == false) {
         exp_seq = received_seq;
         *synced = true; 
-        mutex_log('I', TAG, "First packet caught! Synced sequence marker.");
+      //  mutex_log('I', TAG, "First packet caught! Synced sequence marker.");
     }
 
     if(received_seq != exp_seq) {
@@ -2442,6 +2463,7 @@ pkt_result_t process_received_packet(AppBuffer *finished_buf, bool *synced) {
 
 
 void consumer_task(void *pv) {
+    pipeline_ctx_t *ctx = (pipeline_ctx_t *)pv;
     AppBuffer *finished_buf = NULL;
     
     bool synced = false;
@@ -2452,16 +2474,17 @@ void consumer_task(void *pv) {
     while(test_dur - esp_timer_get_time() > 0) {
 
     
-        mutex_log('I', TAG, "Ownership to CPU. Clearing bufs.");
+       // mutex_log('I', TAG, "Ownership to CPU. Clearing bufs.");
         if(xQueueReceive(full_queue, &finished_buf, pdMS_TO_TICKS(1000))) {
             p_stats.rec++;
+            vTaskDelay(pdMS_TO_TICKS(35));
 
             process_received_packet(finished_buf, &synced); //processing our packet then we send it over
-                
             xQueueSend(empty_queue, &finished_buf, 0); //send it even if it fails so we can continue the pipeline
+            ctx->s_pkts_done++;
 
         } else { 
-            mutex_log('E', TAG, "Timeout failed. No new buffer on time to CPU. Continuing pipeline...");
+           // mutex_log('E', TAG, "Timeout failed. No new buffer on time to CPU. Continuing pipeline...");
             p_stats.pkt_timeout++;
         }
     }
