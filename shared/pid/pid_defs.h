@@ -38,13 +38,24 @@
    The consumer's service time. THE throughput limiter.
    d = 1000 / CONSUMER_DELAY_MS = 28.6 pkt/s = 0.286 arrivals/tick.
    Chosen so the steady-state pace (35 ms) sits >= 2x above the quantisation
-   floor sqrt(TS_MS / K_P) = 16 ms -> ~5 LSBs per buffer of error.          */
+   Measured: 28.6 pkt/s (1941 packets / 67.9 s), 0 errors, heap flat over 60 s. */
 #define CONSUMER_DELAY_MS   35
 #define PACE_BOOT_MS        CONSUMER_DELAY_MS   /* master's boot default       */
 
 /* ---- gains ---------------------------------------------------------------
-   K_max = 2 sin(pi / (2(2d-1))), and worst-case d approx 20 ticks (slow rail) -> 0.08
-   K_P = 0.04 is ~50% of the worst-case ceiling.                          */
+   K_max = 2 sin(pi / (2(2d-1)))  (proportional-only ceiling)
+
+     d = 11 ticks   operating point  -> K_max = 0.149   <- design target
+     d = 20 ticks   slow rail        -> K_max = 0.080
+
+   Loop delay measured two independent ways:
+     accounting:  sample-hold 1 + cmd out 3.4 + master vTaskDelay 3.4
+                  + transaction 3.4 + consumer 3.5  ~= 11 ticks (110 ms)
+     echo lag:    cmd -> pace_seen round trip, argmax at 13 samples (130 ms)
+
+   K_P = 0.04 is 27% of the operating-point ceiling (3.7x gain margin).
+   Verified on silicon: e = +/-1 -> du = -/+0.0415  (0.0400 K_P + 0.0015 Ki*Ts).
+*/
 #define K_P                 0.04f
 #define KI_TS               0.0015f     /* Ki * Ts, precomputed               */
 

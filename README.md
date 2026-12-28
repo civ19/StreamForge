@@ -188,7 +188,7 @@ settles in 2.5 s; the excursion at t ≈ 29 s is a disturbance the loop rejects.
 | Settling time | 2.5 s | last sample ≠ r within the boot window |
 | Overshoot | 25 % (1 buffer) | peak `N` in the transient |
 | Disturbances after boot | 4, each 1 buffer, each 1 sample | bursts of `N ≠ r` |
-| Disturbance recovery | ≤ 10 ms (1 control period) | resolution-limited by `T_s` |
+| Disturbance recovery | 4 single-sample excursions after boot, all exactly 1 buffer — consistent with the ±0.5 buffer measurement floor. The loop returned to r within one control period. |
 | Saturation | 0 samples | `u` ∈ [0.238, 0.342]; `pace` ∈ [29, 42] |
 | Command-path latency | 130 ms | echo-lag fit, peak plateau 11–14 samples |
 | Heap over 60 s | 356 156 → 356 156, **0 B drift** | `#heap` every 10 s, 1714 packets |
