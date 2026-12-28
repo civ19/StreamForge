@@ -2,6 +2,7 @@
 #include "buf_mgr.h"
 #include "app_types.h"
 #include "pid.h"
+#include "pid_defs.h"
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -9,15 +10,6 @@
 #include <stdio.h>
 
 
-#define TS_MS 10
-#define PACE_FASTEST_MS 5.0f
-#define PACE_SLOWEST_MS 80.0f
-
-#define K_P   0.04f
-#define KI_TS 0.0015f
-#define U_MAX ((float)TS_MS / PACE_FASTEST_MS) 
-#define U_MIN ((float)TS_MS/PACE_SLOWEST_MS)
-#define R 4.0f
 
 static uint8_t u_to_pace_ms(float u) {
     //turn u to pace ms. and clampiung u

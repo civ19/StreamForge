@@ -11,7 +11,7 @@
 #include "forge_err.h"
 #include "forge_log.h"
 #include "dma_mgr.h"
-
+#include "pid_defs.h"
 #include <stddef.h>
 
 //esp32s3
@@ -139,13 +139,12 @@ void slave_transmit_task(void *pv) {
     assert(pv != NULL);
 
     esp_err_t ret;
-    uint8_t prime = 2;
 
     AppBuffer *empty_buf = NULL;         
     spi_slave_transaction_t *ret_trans = NULL; 
 
     // PRIME THE PIPELINE: Load BOTH hardware slots immediately at startup
-    for (int i = 0; i < prime; i++) {
+    for (int i = 0; i < PRIME_COUNT; i++) {
         if (xQueueReceive(empty_queue, &empty_buf, portMAX_DELAY)) {
             EngineBuffer *engine_buf = (EngineBuffer *)((char *)empty_buf - offsetof(EngineBuffer, app_buf));
 

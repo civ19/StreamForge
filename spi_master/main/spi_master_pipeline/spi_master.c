@@ -11,6 +11,7 @@
 #include "forge_err.h"
 #include "forge_log.h"
 #include "dma_mgr.h"
+#include "pid_defs.h"
 
 //esp32 base
 #define MOSI GPIO_NUM_23
@@ -105,9 +106,7 @@ esp_err_t scale_buf_alloc(uint8_t** tx_buf, uint8_t** rx_buf, size_t n_bufs, siz
 void master_transmit_task(void *pv) { 
 
     
-    uint32_t pace_ms = 255; //current T_s
-    int64_t t_loop_start = esp_timer_get_time(); //timestamp for when master actually starts
-
+    uint32_t pace_ms = PACE_BOOT_MS; //current T_s
 
     size_t packet_size = 16; //16 for 16 bytes
     esp_err_t ret;

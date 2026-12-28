@@ -16,6 +16,7 @@
 #include <inttypes.h>
 #include "spi_slave.h"
 #include <stddef.h>
+#include "pid_defs.h"
 
 
 
@@ -125,7 +126,7 @@ void consumer_task(void *pv) {
        // mutex_log('I', TAG, "Ownership to CPU. Clearing bufs.");
         if(xQueueReceive(full_queue, &finished_buf, pdMS_TO_TICKS(1000))) {
             p_stats.rec++;
-            vTaskDelay(pdMS_TO_TICKS(35));
+            vTaskDelay(pdMS_TO_TICKS(CONSUMER_DELAY_MS));
 
             process_received_packet(finished_buf, &synced); //processing our packet then we send it over
             xQueueSend(empty_queue, &finished_buf, 0); //send it even if it fails so we can continue the pipeline
