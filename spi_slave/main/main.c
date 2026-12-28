@@ -10,6 +10,8 @@
 #include "freertos/semphr.h"
 #include "pid_task.h"
 #include "app_types.h"
+#include "pid.h"
+#include "pid_task.h"
 
 static const char* TAG = "MAIN_SLAVE";
 extern size_t start_heap;
@@ -28,9 +30,10 @@ void app_main(void) {
     
     xTaskCreatePinnedToCore(slave_transmit_task, "SlaveTransmit", 8192, (void *)&s_ctx, 5, NULL, 1);
     
-    xTaskCreatePinnedToCore(consumer_task, "ConsumerTask", 8192, NULL, 5, NULL, 0);
+    xTaskCreatePinnedToCore(consumer_task, "ConsumerTask", 8192, (void*)&s_ctx, 5, NULL,  0);
 
-    xTaskCreatePinnedToCore(pid_recon_task, "PidRecon", 4096, (void *)&s_ctx, 4, NULL, 0);
+    //xTaskCreatePinnedToCore(pid_recon_task, "PidRecon", 4096, (void *)&s_ctx, 4, NULL, 0);
+    xTaskCreatePinnedToCore(pid_control_task, "PidControl", 4096, (void*)&s_ctx, 4, NULL, 0);
 
     runtime_baseline_heap = heap_caps_get_free_size(MALLOC_CAP_DMA);
     

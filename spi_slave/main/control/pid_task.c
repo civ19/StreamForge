@@ -1,21 +1,75 @@
 #include "pid_task.h"
 #include "buf_mgr.h"
 #include "app_types.h"
+#include "pid.h"
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_timer.h"
 #include <stdio.h>
-#include <inttypes.h>
+
 
 #define TS_MS 10
 
-void pid_task(void *pv) {
+#define K_P   0.04f
+#define KI_TS 0.0015f
+
+#define U_MAX 2.0f
+#define R 4.0f
+
+static uint8_t u_to_pace_ms(float u) {
+    //turn u to pace ms
+    if(u <= 0.0f) return 255;  //return slowest rate we can do if u is at an impossible value 
+    float ms = (float)TS_MS/u;
+    //clamping ms
+    if(ms < 1.0f) ms = 1.0f;
+    if(ms > 255) ms = 255.0f;
+
+    return (uint8_t)(ms + 0.5f); //rounding otherwise itll truncate
+}
+
+void pid_control_task(void *pv) {
+    pipeline_ctx_t *ctx = (pipeline_ctx_t *)pv;
+    assert(ctx != NULL);
+    static pid_ctrl_t s_pid;
+
+
+    //pid ctrl config
+    pid_init(&s_pid, K_P, KI_TS, 0.0f, /*u_prev: 35 is the delay d*/(float)TS_MS/35.0f, U_MAX, R);
+
+    TickType_t t_prev = xTaskGetTickCount(); //timestamp for T_s delay
     
+    uint32_t d_prev = ctx->s_pkts_done;
+
+    printf("t_n,N_k,u_k,pace_cmd,pace_seen,d_k\n");
+    for(;;) {        
+        uint32_t N_k = get_pipeline_occupancy();
+        
+        //set pace cmd by finding u
+        float u_k = pid_update(&s_pid, (float)N_k);
+        ctx->pace_cmd = u_to_pace_ms(u_k);
+
+        //find d_k
+        uint32_t done = ctx->s_pkts_done;
+        uint32_t d_k = done - d_prev;
+        d_prev = done;
+
+
+        printf("t_ms:%lld, N: %lu, u: %.3f, pace_cmd:%u, pace_seen:%u, d_k: %lu\n",
+                (long long)(esp_timer_get_time()/1000), (unsigned long)N_k, (double)u_k, (unsigned)ctx->pace_cmd, (unsigned)ctx->pace_seen, (unsigned long)d_k);
+       
+        vTaskDelayUntil(&t_prev, pdMS_TO_TICKS(TS_MS));
+    }
+
+    
+
 }
 
 void pid_recon_task(void *pv) {
     pipeline_ctx_t *ctx = (pipeline_ctx_t *)pv;
+
+    pid_ctrl_t s_pid;
+    pid_init(&s_pid, K_P, KI_TS, 0.0f, TS_MS, U_MAX, R);
 
     uint64_t t_resp_ms = 0; //response time to cmd
     uint64_t t_cmd_switch_ms = 0;
@@ -23,6 +77,9 @@ void pid_recon_task(void *pv) {
     uint32_t N_prev = 2; //primed floor
     TickType_t last = xTaskGetTickCount();
     uint32_t pkts_prev = 0;
+
+    uint32_t done_prev = 0;
+    
 
     printf("t_ms,N,pace_seen,pkts\n"); //csv header
 
@@ -39,18 +96,38 @@ void pid_recon_task(void *pv) {
         uint32_t delta_pkts = pkts_total - pkts_prev;
         pkts_prev = pkts_total; //updating last
 
+
         //first time n goes above baseline but saturating
         if(t_cmd_switch_ms != 0 && t_resp_ms == 0 && N_k > N_prev && N_k > 3) {
             t_resp_ms = now_ms;
-            printf("# T_d = %" PRId64 " ms (t_cmd=%" PRId64 ", t_resp=%" PRId64 ")\n",
-               (t_resp_ms - t_cmd_switch_ms), t_cmd_switch_ms, t_resp_ms);
+          //  printf("# T_d = %" PRIu64 " ms (t_cmd=%" PRIu64 ", t_resp=%" PRIu64 ")\n",
+           //     (t_resp_ms - t_cmd_switch_ms), t_cmd_switch_ms, t_resp_ms);
         }
-/*
-        printf("%" PRId64 ",%lu,%u,%lu\n",
-               esp_timer_get_time() / 1000, //time elapsed in ms
-               (unsigned long)N_k,
-               (unsigned)curr_pace,
-               (unsigned long)delta_pkts);*/
+
+        //finding d
+        uint32_t done_total = ctx->s_pkts_done;
+        uint32_t delta_d = done_total - done_prev;
+        done_prev = done_total;
+
+        int64_t snapshot_ms =  esp_timer_get_time()/1000;
+       // printf("%" PRId64 ", N_k: %" PRIu32 ", pace: %" PRIu8 ", pkts/sec: %" PRIu32 ", delta_d: %" PRIu32 "\n",
+       //snapshot_ms, N_k, curr_pace, delta_pkts, delta_d);
+
+        static uint32_t win_ticks = 0;
+        static uint32_t win_done_start = 0;
+
+        if (win_ticks == 0) {
+            win_done_start = ctx->s_pkts_done;
+        }
+        win_ticks++;
+
+        if (win_ticks >= 100) { // every 100 ticks (1.0 s)
+            uint32_t completed = ctx->s_pkts_done - win_done_start;
+            float d_est = (float)completed / (float)win_ticks;
+            printf("# window=%lu ticks, completed=%lu -> d = %.4f pkts/tick\n",
+                (unsigned long)win_ticks, (unsigned long)completed, d_est);
+            win_ticks = 0;
+        }
 
         //making sure it doesnt poll the cpu every picosecond
         N_prev = N_k;

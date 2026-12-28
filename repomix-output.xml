@@ -218,6 +218,14 @@ include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 project(spi_master)
 </file>
 
+<file path="spi_slave/CMakeLists.txt">
+cmake_minimum_required(VERSION 3.16)
+
+
+include($ENV{IDF_PATH}/tools/cmake/project.cmake)
+project(spi_slave)
+</file>
+
 <file path="docs/diagrams/placeholder.txt">
 
 </file>
@@ -407,57 +415,9 @@ include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 project(StreamForge)
 </file>
 
-<file path="shared/pid/pid.c">
-#include "pid.h"
-#include <assert.h>
-#include <stddef.h>
-
-void pid_init(pid_ctrl_t *ctrl, float K_p, float Ki_ts, float e_prev, float u_prev, float u_max, float r) {
-
-    assert(ctrl != NULL);
-    //controller config
-    ctrl->K_p = K_p;
-    ctrl->Ki_ts = Ki_ts;
-    ctrl->e_prev = e_prev;
-    ctrl->u_prev = u_prev;
-    ctrl->u_max = u_max;
-    ctrl->r = r;
-    
-}
-
-void seed_pid(pid_ctrl_t *ctrl, float e_prev) {
-    assert(ctrl != NULL);
-
-    ctrl->e_prev = e_prev;
-}
-
-float pid_update(pid_ctrl_t *ctrl, float N) {
-    //update u
-    //find e
-    assert(ctrl != NULL);
-    
-    float k_p = ctrl->K_p;
-    float ki_ts = ctrl->Ki_ts;
-
-    float e_k = ctrl->r - N;
-    float delta_u = k_p*(e_k- ctrl->e_prev) + ki_ts*e_k;
-    float u_k = ctrl->u_prev + delta_u;
-
-    //clamp u_k
-    if(u_k > ctrl->u_max) u_k = ctrl->u_max;
-    if(u_k < 0.0f) u_k = 0.0f;
-
-    ctrl->e_prev = e_k;
-    ctrl->u_prev = u_k;
-
-    return u_k;
-}
-</file>
-
 <file path="shared/pid/pid.h">
 #pragma once
 
-#include <stdbool.h>
 
 typedef struct pid_ctrl_t {
     float K_p;
@@ -482,14 +442,6 @@ float pid_update(pid_ctrl_t *ctrl, float N);
 <file path="spi_master/sdkconfig.defaults">
 CONFIG_IDF_TARGET="esp32"
 CONFIG_FREERTOS_HZ=1000
-</file>
-
-<file path="spi_slave/CMakeLists.txt">
-cmake_minimum_required(VERSION 3.16)
-
-
-include($ENV{IDF_PATH}/tools/cmake/project.cmake)
-project(spi_slave)
 </file>
 
 <file path="spi_slave/sdkconfig.defaults">
@@ -621,11 +573,52 @@ CONFIG_FREERTOS_HZ=1000
 }
 </file>
 
-<file path="spi_slave/main/control/pid_task.h">
-#pragma once
+<file path="shared/pid/pid.c">
+#include "pid.h"
+#include <assert.h>
+#include <stddef.h>
 
-void pid_task(void *pv);
-void pid_recon_task(void *pv);
+void pid_init(pid_ctrl_t *ctrl, float K_p, float Ki_ts, float e_prev, float u_prev, float u_max, float r) {
+
+    assert(ctrl != NULL);
+    //controller config
+    ctrl->K_p = K_p;
+    ctrl->Ki_ts = Ki_ts;
+    ctrl->e_prev = e_prev;
+    ctrl->u_prev = u_prev;
+    ctrl->u_max = u_max;
+    ctrl->r = r;
+    
+}
+
+void seed_pid(pid_ctrl_t *ctrl, float e_prev) {
+    assert(ctrl != NULL);
+
+    ctrl->e_prev = e_prev;
+}
+
+
+float pid_update(pid_ctrl_t *ctrl, float N) {
+    //update u
+    //find e
+    assert(ctrl != NULL);
+    
+    float k_p = ctrl->K_p;
+    float ki_ts = ctrl->Ki_ts;
+
+    float e_k = ctrl->r - N;
+    float delta_u = k_p*(e_k- ctrl->e_prev) + ki_ts*e_k;
+    float u_k = ctrl->u_prev + delta_u;
+
+    //clamp u_k
+    if(u_k > ctrl->u_max) u_k = ctrl->u_max;
+    if(u_k < 0.0f) u_k = 0.0f;
+
+    ctrl->e_prev = e_k;
+    ctrl->u_prev = u_k;
+
+    return u_k;
+}
 </file>
 
 <file path="test_app/CMakeLists.txt">
@@ -707,6 +700,15 @@ class BufferPlant:
 
         self.N = N_k 
         return self.N
+</file>
+
+<file path="spi_slave/main/control/pid_task.h">
+#pragma once
+
+#include <inttypes.h>
+
+void pid_control_task(void *pv);
+void pid_recon_task(void *pv);
 </file>
 
 <file path="spi_master/main/spi_master_pipeline/spi_master.c">
@@ -859,7 +861,7 @@ void master_transmit_task(void *pv) {
         if(pace_ms != 20 && (esp_timer_get_time() - t_loop_start) > 3000000) { //only run 20 ms after
             pace_ms = 20;
         }
-        tx_data[PKT_PACE_IDX] = (uint8_t)pace_ms; 
+        tx_data[PKT_PACE_IDX] = (uint8_t)pace_ms;  //store pace
 
         uint16_t crc_val = esp_rom_crc16_le(0, tx_data, PKT_SIZE - 2);
 
@@ -905,24 +907,6 @@ void master_transmit_task(void *pv) {
 
     
 }
-</file>
-
-<file path="shared/utils/app_types.h">
-#pragma once
-#include <inttypes.h>
-
-
-typedef struct {
-    uint8_t id;
-    uint8_t *tx_buf;
-    uint8_t *rx_buf;
-} AppBuffer;
-
-typedef struct {
-    volatile uint8_t pace_cmd; 
-    volatile uint8_t pace_seen;
-    volatile uint32_t pkts_total;
-} pipeline_ctx_t;
 </file>
 
 <file path="spi_master/main/main.c">
@@ -1049,6 +1033,25 @@ Desktop.ini
 .repomixignore
 </file>
 
+<file path="shared/utils/app_types.h">
+#pragma once
+#include <inttypes.h>
+
+
+typedef struct {
+    uint8_t id;
+    uint8_t *tx_buf;
+    uint8_t *rx_buf;
+} AppBuffer;
+
+typedef struct {
+    volatile uint8_t pace_cmd; 
+    volatile uint8_t pace_seen;
+    volatile uint32_t pkts_total;
+    volatile uint32_t s_pkts_done;
+} pipeline_ctx_t;
+</file>
+
 <file path="spi_master/main/CMakeLists.txt">
 idf_component_register(SRCS "main.c"
                             "spi_master_pipeline/spi_master.c"
@@ -1068,49 +1071,313 @@ idf_component_register(SRCS "main.c"
                     )
 </file>
 
+<file path="spi_slave/main/CMakeLists.txt">
+idf_component_register(SRCS "main.c"
+                            "spi_slave_pipeline/spi_slave.c"
+                            "control/pid_task.c"
+                            "buffering/buf_mgr.c"
+                            "../../shared/utils/forge_log.c"
+                            "../../shared/utils/dma_mgr.c"
+                        
+                    INCLUDE_DIRS "."
+                                 "spi_slave_pipeline"
+                                 "buffering"
+                                 "control"
+                                 "../../shared/pid" 
+                                 "../../shared/utils"
+                    REQUIRES driver
+                             esp_timer
+                             esp_rom
+                    )
+</file>
+
+<file path="spi_slave/main/buffering/buf_mgr.h">
+#pragma once
+
+#include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
+#include "app_types.h"
+#include <stdint.h>
+
+extern QueueHandle_t empty_queue;
+extern QueueHandle_t full_queue;
+
+extern volatile uint8_t s_pace_seen;
+extern volatile uint32_t s_pkt_cnt;
+
+typedef struct {
+    uint64_t rec, valid, seq_err, pkt_timeout, crc_malf, magic_malf;
+} pipeline_stats_t;
+
+typedef enum {
+    PKT_OK = 0,
+    PKT_MALF_MAGIC,
+    PKT_MALF_CRC,
+    PKT_SEQ_BREAK,
+    PKT_NULL,
+    PKT_TIMEOUT,
+} pkt_result_t;
+
+void get_pipeline_stats(pipeline_stats_t *out);
+void reset_pipeline_stats(void);
+uint32_t get_pipeline_occupancy(void);
+
+pkt_result_t process_received_packet(AppBuffer *finished_buf, bool *synced);
+void consumer_task(void* pv);
+void buf_setup(void);
+void print_stress_results(void);
+</file>
+
+<file path="test_app/main/main.c">
+#include "unity.h"
+
+//pipeline tests
+extern void test_dma_alloc_returns_null_cleanly(void);
+extern void test_wrong_magic_byte_gets_dropped(void);
+extern void test_wrong_seq_gets_dropped(void);
+extern void test_pipeline_MalformedPacket_ShouldBypassDownstreamAndSafelyRecycle(void); //integration test
+
+extern void test_pid_matches_python_trace(void);
+extern void test_pid_clamps_high(void);
+extern void test_pid_clamps_low(void);
+extern void test_pid_seed_no_kick(void);
+extern void test_pid_integrates(void);
+
+void app_main(void) {
+    
+    UNITY_BEGIN();
+
+    RUN_TEST(test_dma_alloc_returns_null_cleanly);
+    RUN_TEST(test_wrong_magic_byte_gets_dropped);
+    RUN_TEST(test_wrong_seq_gets_dropped);
+    RUN_TEST(test_pipeline_MalformedPacket_ShouldBypassDownstreamAndSafelyRecycle);
+    
+    RUN_TEST(test_pid_matches_python_trace);
+    RUN_TEST(test_pid_clamps_high);
+    RUN_TEST(test_pid_clamps_low);
+    RUN_TEST(test_pid_seed_no_kick);
+    RUN_TEST(test_pid_integrates);
+
+    UNITY_END();
+}
+</file>
+
+<file path="sim/pid.py">
+#proportional controller
+
+#u[k] = K_p(r - N[k]) or K_p*e[k]
+
+
+#u[k] = u[k-1] + delta_u
+class VelocityPidController:
+
+    def __init__(self, r, K_p, K_i, u_prev =0.0, T_s=1.0, u_max = 4.0, e_prev = 0.0):
+        self.r = float(r)
+        self.K_p = float(K_p)
+        self.Ki_ts = float(K_i) * float(T_s)
+        self.e_prev = float(e_prev)
+        self.u_prev = float(u_prev)
+        self.u_max = float(u_max)
+
+    def update(self, N):
+        e_k = self.r - N
+
+        delta_u = self.K_p * (e_k-self.e_prev) + self.Ki_ts * e_k
+        u_k = self.u_prev + delta_u
+
+        #clamping u_k so that u_prev is clamped too
+        if u_k > self.u_max:
+            u_k = self.u_max
+        elif u_k < 0.0:
+            u_k = 0.0
+
+        #fixing prevs
+        self.u_prev = u_k
+        self.e_prev = e_k
+
+        return u_k
+    
+        
+
+class PidController:
+
+    def __init__(self, r, K_p, K_i, T_s = 1.0, u_max = 4.0, I_max = None):
+        self.K_p = float(K_p)
+        self.K_i = float(K_i)
+        self.T_s = float(T_s)
+        self.r = float(r)
+        self.u_max = float(u_max)
+        self.integral = 0.0
+     
+        if I_max is not None: #if we pass in our own, skip the rest
+            self.I_max = float(I_max)
+        elif K_i > 0.0:
+            self.I_max = u_max/K_i #if its none, find it
+        else:
+            self.I_max = 0.0 #if Ki is 0 then theres no integral term. P only
+
+    #update integral
+    def update(self, N):
+        e = self.r - N 
+        integral_next = self.integral + e*self.T_s #reimann sum/accumulator
+
+        u_k = self.K_p*e + self.K_i*integral_next #u_k
+
+        #anti integral windup
+        saturatedHigh = u_k > self.u_max and e > 0.0 #e>0 and u_k at max => windup 
+        saturatedLow = u_k < 0.0 and e < 0.0 #neg e plus lower clamped u_raw =>wind down
+
+
+        #only integrate if were not saturating
+        if not (saturatedHigh or saturatedLow):
+            self.integral = max(0.0, min(integral_next, self.I_max)) #clamping integral next
+
+
+        #u[k] = K_p(r - N[k]) + K_i(r-N[k]) or K_pe + K_i (integral)e dt
+        u = self.K_p*e + self.K_i * self.integral
+
+        #clamping u
+        if u < 0.0:
+            u = 0
+        elif u > self.u_max:
+            u = self.u_max
+
+        return u
+</file>
+
 <file path="spi_slave/main/control/pid_task.c">
 #include "pid_task.h"
 #include "buf_mgr.h"
 #include "app_types.h"
+#include "pid.h"
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_timer.h"
 #include <stdio.h>
-#include <inttypes.h>
+
 
 #define TS_MS 10
 
-void pid_task(void *pv) {
+#define K_P 0.10f
+#define KI_TS 0.01f
+#define U_MAX 2.0f
+#define R 4.0f
+
+static uint8_t u_to_pace_ms(float u) {
+    //turn u to pace ms
+    if(u <= 0.0f) return 255;  //return slowest rate we can do if u is at an impossible value 
+    float ms = u/(float)TS_MS;
+    //clamping ms
+    if(ms < 1.0f) ms = 1.0f;
+    if(ms > 255) ms = 255.0f;
+
+    return (uint8_t)(ms + 0.5f); //rounding otherwise itll truncate
+}
+
+void pid_control_task(void *pv) {
+    pipeline_ctx_t *ctx = (pipeline_ctx_t *)pv;
+    assert(ctx != NULL);
+    static pid_ctrl_t s_pid;
+
+
+    //pid ctrl config
+    pid_init(&s_pid, K_P, KI_TS, 0.0f, /*u_prev: 35 is the delay d*/(float)TS_MS/35.0f, U_MAX, R);
+
+    TickType_t t_prev = xTaskGetTickCount(); //timestamp for T_s delay
     
+    uint32_t d_prev = ctx->s_pkts_done;
+
+    printf("t_n,N_k,u_k,pace_cmd,pace_seen,d_k\n");
+    for(;;) {        
+        uint32_t N_k = get_pipeline_occupancy();
+        
+        //set pace cmd by finding u
+        float u_k = pid_update(&s_pid, (float)N_k);
+        ctx->pace_cmd = u_to_pace_ms(u_k);
+
+        //find d_k
+        uint32_t done = ctx->s_pkts_done;
+        uint32_t d_k = done - d_prev;
+        d_prev = done;
+
+
+        printf("%lld,%lu,%.3f,%u,%u,%lu\n",
+                (long long)(esp_timer_get_time()/1000), (unsigned long)N_k, (double)u_k, (unsigned)ctx->pace_cmd, (unsigned)ctx->pace_seen, (unsigned long)d_k);
+       
+        vTaskDelayUntil(&t_prev, pdMS_TO_TICKS(TS_MS));
+    }
+
+    
+
 }
 
 void pid_recon_task(void *pv) {
     pipeline_ctx_t *ctx = (pipeline_ctx_t *)pv;
 
+    pid_ctrl_t s_pid;
+    pid_init(&s_pid, K_P, KI_TS, 0.0f, TS_MS, U_MAX, R);
+
+    uint64_t t_resp_ms = 0; //response time to cmd
+    uint64_t t_cmd_switch_ms = 0;
+
+    uint32_t N_prev = 2; //primed floor
     TickType_t last = xTaskGetTickCount();
     uint32_t pkts_prev = 0;
+
+    uint32_t done_prev = 0;
+    
 
     printf("t_ms,N,pace_seen,pkts\n"); //csv header
 
     for(;;) {
+        uint64_t now_ms = esp_timer_get_time()/1000;
+
         //find last packets
         uint32_t N_k = get_pipeline_occupancy(); 
         uint32_t pkts_total = ctx->pkts_total;
         uint8_t curr_pace = ctx->pace_seen; //current pace
-        
+        //as soon as t_pace switches to 20 we log the timestamp
+        if(t_cmd_switch_ms == 0 && curr_pace == 20) t_cmd_switch_ms = now_ms;
 
         uint32_t delta_pkts = pkts_total - pkts_prev;
         pkts_prev = pkts_total; //updating last
 
 
-        printf("%" PRId64 ",%lu,%u,%lu\n",
-               esp_timer_get_time() / 1000, //time elapsed in ms
-               (unsigned long)N_k,
-               (unsigned)curr_pace,
-               (unsigned long)delta_pkts);
+        //first time n goes above baseline but saturating
+        if(t_cmd_switch_ms != 0 && t_resp_ms == 0 && N_k > N_prev && N_k > 3) {
+            t_resp_ms = now_ms;
+          //  printf("# T_d = %" PRIu64 " ms (t_cmd=%" PRIu64 ", t_resp=%" PRIu64 ")\n",
+           //     (t_resp_ms - t_cmd_switch_ms), t_cmd_switch_ms, t_resp_ms);
+        }
+
+        //finding d
+        uint32_t done_total = ctx->s_pkts_done;
+        uint32_t delta_d = done_total - done_prev;
+        done_prev = done_total;
+
+        int64_t snapshot_ms =  esp_timer_get_time()/1000;
+       // printf("%" PRId64 ", N_k: %" PRIu32 ", pace: %" PRIu8 ", pkts/sec: %" PRIu32 ", delta_d: %" PRIu32 "\n",
+       //snapshot_ms, N_k, curr_pace, delta_pkts, delta_d);
+
+        static uint32_t win_ticks = 0;
+        static uint32_t win_done_start = 0;
+
+        if (win_ticks == 0) {
+            win_done_start = ctx->s_pkts_done;
+        }
+        win_ticks++;
+
+        if (win_ticks >= 100) { // every 100 ticks (1.0 s)
+            uint32_t completed = ctx->s_pkts_done - win_done_start;
+            float d_est = (float)completed / (float)win_ticks;
+            printf("# window=%lu ticks, completed=%lu -> d = %.4f pkts/tick\n",
+                (unsigned long)win_ticks, (unsigned long)completed, d_est);
+            win_ticks = 0;
+        }
 
         //making sure it doesnt poll the cpu every picosecond
+        N_prev = N_k;
         vTaskDelayUntil(&last, pdMS_TO_TICKS(TS_MS));
 
     }
@@ -1302,147 +1569,11 @@ void slave_transmit_task(void *pv) {
 
         if(xQueueReceive(empty_queue, &empty_buf, portMAX_DELAY)) {
             EngineBuffer *engine_buf = (EngineBuffer *)((char*)empty_buf - offsetof(EngineBuffer, app_buf));
+            engine_buf->app_buf.tx_buf[PKT_PACE_IDX] = ctx->pace_cmd;
             spi_slave_queue_trans(SPI2_HOST, &engine_buf->_etrans, portMAX_DELAY);
         }
     }
 }
-</file>
-
-<file path="test_app/main/main.c">
-#include "unity.h"
-
-//pipeline tests
-extern void test_dma_alloc_returns_null_cleanly(void);
-extern void test_wrong_magic_byte_gets_dropped(void);
-extern void test_wrong_seq_gets_dropped(void);
-extern void test_pipeline_MalformedPacket_ShouldBypassDownstreamAndSafelyRecycle(void); //integration test
-
-extern void test_pid_matches_python_trace(void);
-extern void test_pid_clamps_high(void);
-extern void test_pid_clamps_low(void);
-extern void test_pid_seed_no_kick(void);
-extern void test_pid_integrates(void);
-
-void app_main(void) {
-    
-    UNITY_BEGIN();
-
-    RUN_TEST(test_dma_alloc_returns_null_cleanly);
-    RUN_TEST(test_wrong_magic_byte_gets_dropped);
-    RUN_TEST(test_wrong_seq_gets_dropped);
-    RUN_TEST(test_pipeline_MalformedPacket_ShouldBypassDownstreamAndSafelyRecycle);
-    
-    RUN_TEST(test_pid_matches_python_trace);
-    RUN_TEST(test_pid_clamps_high);
-    RUN_TEST(test_pid_clamps_low);
-    RUN_TEST(test_pid_seed_no_kick);
-    RUN_TEST(test_pid_integrates);
-
-    UNITY_END();
-}
-</file>
-
-<file path="sim/pid.py">
-#proportional controller
-
-#u[k] = K_p(r - N[k]) or K_p*e[k]
-
-
-#u[k] = u[k-1] + delta_u
-class VelocityPidController:
-
-    def __init__(self, r, K_p, K_i, u_prev =0.0, T_s=1.0, u_max = 4.0, e_prev = 0.0):
-        self.r = float(r)
-        self.K_p = float(K_p)
-        self.Ki_ts = float(K_i) * float(T_s)
-        self.e_prev = float(e_prev)
-        self.u_prev = float(u_prev)
-        self.u_max = float(u_max)
-
-    def update(self, N):
-        e_k = self.r - N
-
-        delta_u = self.K_p * (e_k-self.e_prev) + self.Ki_ts * e_k
-        u_k = self.u_prev + delta_u
-
-        #clamping u_k so that u_prev is clamped too
-        if u_k > self.u_max:
-            u_k = self.u_max
-        elif u_k < 0.0:
-            u_k = 0.0
-
-        #fixing prevs
-        self.u_prev = u_k
-        self.e_prev = e_k
-
-        return u_k
-    
-        
-
-class PidController:
-
-    def __init__(self, r, K_p, K_i, T_s = 1.0, u_max = 4.0, I_max = None):
-        self.K_p = float(K_p)
-        self.K_i = float(K_i)
-        self.T_s = float(T_s)
-        self.r = float(r)
-        self.u_max = float(u_max)
-        self.integral = 0.0
-     
-        if I_max is not None: #if we pass in our own, skip the rest
-            self.I_max = float(I_max)
-        elif K_i > 0.0:
-            self.I_max = u_max/K_i #if its none, find it
-        else:
-            self.I_max = 0.0 #if Ki is 0 then theres no integral term. P only
-
-    #update integral
-    def update(self, N):
-        e = self.r - N 
-        integral_next = self.integral + e*self.T_s #reimann sum/accumulator
-
-        u_k = self.K_p*e + self.K_i*integral_next #u_k
-
-        #anti integral windup
-        saturatedHigh = u_k > self.u_max and e > 0.0 #e>0 and u_k at max => windup 
-        saturatedLow = u_k < 0.0 and e < 0.0 #neg e plus lower clamped u_raw =>wind down
-
-
-        #only integrate if were not saturating
-        if not (saturatedHigh or saturatedLow):
-            self.integral = max(0.0, min(integral_next, self.I_max)) #clamping integral next
-
-
-        #u[k] = K_p(r - N[k]) + K_i(r-N[k]) or K_pe + K_i (integral)e dt
-        u = self.K_p*e + self.K_i * self.integral
-
-        #clamping u
-        if u < 0.0:
-            u = 0
-        elif u > self.u_max:
-            u = self.u_max
-
-        return u
-</file>
-
-<file path="spi_slave/main/CMakeLists.txt">
-idf_component_register(SRCS "main.c"
-                            "spi_slave_pipeline/spi_slave.c"
-                            "control/pid_task.c"
-                            "buffering/buf_mgr.c"
-                            "../../shared/utils/forge_log.c"
-                            "../../shared/utils/dma_mgr.c"
-                        
-                    INCLUDE_DIRS "."
-                                 "spi_slave_pipeline"
-                                 "buffering"
-                                 "control"
-                                 "../../shared/pid" 
-                                 "../../shared/utils"
-                    REQUIRES driver
-                             esp_timer
-                             esp_rom
-                    )
 </file>
 
 <file path="test_app/main/CMakeLists.txt">
@@ -1879,85 +2010,6 @@ Potential extensions include:
 These are intentionally secondary to keeping the core pipeline understandable and reliable.
 </file>
 
-<file path="spi_slave/main/buffering/buf_mgr.h">
-#pragma once
-
-#include "freertos/FreeRTOS.h"
-#include "freertos/queue.h"
-#include "app_types.h"
-#include <stdint.h>
-
-extern QueueHandle_t empty_queue;
-extern QueueHandle_t full_queue;
-
-extern volatile uint8_t s_pace_seen;
-extern volatile uint32_t s_pkt_cnt;
-
-typedef struct {
-    uint64_t rec, valid, seq_err, pkt_timeout, crc_malf, magic_malf;
-} pipeline_stats_t;
-
-typedef enum {
-    PKT_OK = 0,
-    PKT_MALF_MAGIC,
-    PKT_MALF_CRC,
-    PKT_SEQ_BREAK,
-    PKT_NULL,
-    PKT_TIMEOUT,
-} pkt_result_t;
-
-void get_pipeline_stats(pipeline_stats_t *out);
-void reset_pipeline_stats(void);
-uint32_t get_pipeline_occupancy(void);
-
-pkt_result_t process_received_packet(AppBuffer *finished_buf, bool *synced);
-void consumer_task(void* pv);
-void buf_setup(void);
-void print_stress_results(void);
-</file>
-
-<file path="spi_slave/main/main.c">
-#include "spi_slave_pipeline/spi_slave.h"
-#include "esp_err.h"
-#include "buffering/buf_mgr.h"
-
-#include "forge_err.h"
-#include "forge_log.h"
-
-#include "freertos/FreeRTOS.h"
-#include "freertos/task.h"
-#include "freertos/semphr.h"
-#include "pid_task.h"
-#include "app_types.h"
-
-static const char* TAG = "MAIN_SLAVE";
-extern size_t start_heap;
-extern size_t runtime_baseline_heap;
-
-static pipeline_ctx_t s_ctx = {0};
-
-void app_main(void) {
-
-    printMutex = xSemaphoreCreateMutex();
-
-    esp_err_t err;
-
-    buf_setup();
-    CHECK_ERR(err = init_slave_bus(), return);
-    
-    xTaskCreatePinnedToCore(slave_transmit_task, "SlaveTransmit", 8192, (void *)&s_ctx, 5, NULL, 1);
-    
-    xTaskCreatePinnedToCore(consumer_task, "ConsumerTask", 8192, NULL, 5, NULL, 0);
-
-    xTaskCreatePinnedToCore(pid_recon_task, "PidRecon", 4096, (void *)&s_ctx, 4, NULL, 0);
-
-    runtime_baseline_heap = heap_caps_get_free_size(MALLOC_CAP_DMA);
-    
-
-
-}
-</file>
-
 <file path="test_app/main/test_crc.c">
 #include "unity.h"
 #include "fff.h"
@@ -2325,6 +2377,51 @@ if __name__ == "__main__":
     dump_trace()
 </file>
 
+<file path="spi_slave/main/main.c">
+#include "spi_slave_pipeline/spi_slave.h"
+#include "esp_err.h"
+#include "buffering/buf_mgr.h"
+
+#include "forge_err.h"
+#include "forge_log.h"
+
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "freertos/semphr.h"
+#include "pid_task.h"
+#include "app_types.h"
+#include "pid.h"
+#include "pid_task.h"
+
+static const char* TAG = "MAIN_SLAVE";
+extern size_t start_heap;
+extern size_t runtime_baseline_heap;
+
+static pipeline_ctx_t s_ctx = {0};
+
+void app_main(void) {
+
+    printMutex = xSemaphoreCreateMutex();
+
+    esp_err_t err;
+
+    buf_setup();
+    CHECK_ERR(err = init_slave_bus(), return);
+    
+    xTaskCreatePinnedToCore(slave_transmit_task, "SlaveTransmit", 8192, (void *)&s_ctx, 5, NULL, 1);
+    
+    xTaskCreatePinnedToCore(consumer_task, "ConsumerTask", 8192, (void*)&s_ctx, 5, NULL,  0);
+
+    //xTaskCreatePinnedToCore(pid_recon_task, "PidRecon", 4096, (void *)&s_ctx, 4, NULL, 0);
+    xTaskCreatePinnedToCore(pid_control_task, "PidControl", 4096, (void*)&s_ctx, 4, NULL, 0);
+
+    runtime_baseline_heap = heap_caps_get_free_size(MALLOC_CAP_DMA);
+    
+
+
+}
+</file>
+
 <file path="spi_slave/main/buffering/buf_mgr.c">
 #include "buf_mgr.h"
 
@@ -2350,9 +2447,6 @@ if __name__ == "__main__":
 static const char* TAG = "BUFFERING";
 
 static pipeline_stats_t p_stats;
-volatile uint8_t  s_pace_seen = 0;
-volatile uint32_t s_pkt_cnt = 0;
-
 size_t start_heap = 0;
 size_t runtime_baseline_heap = 0;
 
@@ -2397,7 +2491,7 @@ pkt_result_t process_received_packet(AppBuffer *finished_buf, bool *synced) {
     uint16_t actual_crc = esp_rom_crc16_le(0, finished_buf->rx_buf, DATA_SIZE);
 
     if(exp_crc != actual_crc) {
-        mutex_log('W', TAG, "CRC - Malformed packet detected! Dropping frame.");
+       // mutex_log('W', TAG, "CRC - Malformed packet detected! Dropping frame.");
         memset(finished_buf->rx_buf, 0x00, PKT_SIZE);
         memset(finished_buf->tx_buf, 0x00, PKT_SIZE);
         p_stats.crc_malf++;
@@ -2413,7 +2507,7 @@ pkt_result_t process_received_packet(AppBuffer *finished_buf, bool *synced) {
     if((*synced) == false) {
         exp_seq = received_seq;
         *synced = true; 
-        mutex_log('I', TAG, "First packet caught! Synced sequence marker.");
+      //  mutex_log('I', TAG, "First packet caught! Synced sequence marker.");
     }
 
     if(received_seq != exp_seq) {
@@ -2442,6 +2536,7 @@ pkt_result_t process_received_packet(AppBuffer *finished_buf, bool *synced) {
 
 
 void consumer_task(void *pv) {
+    pipeline_ctx_t *ctx = (pipeline_ctx_t *)pv;
     AppBuffer *finished_buf = NULL;
     
     bool synced = false;
@@ -2452,16 +2547,17 @@ void consumer_task(void *pv) {
     while(test_dur - esp_timer_get_time() > 0) {
 
     
-        mutex_log('I', TAG, "Ownership to CPU. Clearing bufs.");
+       // mutex_log('I', TAG, "Ownership to CPU. Clearing bufs.");
         if(xQueueReceive(full_queue, &finished_buf, pdMS_TO_TICKS(1000))) {
             p_stats.rec++;
+            vTaskDelay(pdMS_TO_TICKS(35));
 
             process_received_packet(finished_buf, &synced); //processing our packet then we send it over
-                
             xQueueSend(empty_queue, &finished_buf, 0); //send it even if it fails so we can continue the pipeline
+            ctx->s_pkts_done++;
 
         } else { 
-            mutex_log('E', TAG, "Timeout failed. No new buffer on time to CPU. Continuing pipeline...");
+           // mutex_log('E', TAG, "Timeout failed. No new buffer on time to CPU. Continuing pipeline...");
             p_stats.pkt_timeout++;
         }
     }

@@ -181,6 +181,7 @@ void slave_transmit_task(void *pv) {
 
         if(xQueueReceive(empty_queue, &empty_buf, portMAX_DELAY)) {
             EngineBuffer *engine_buf = (EngineBuffer *)((char*)empty_buf - offsetof(EngineBuffer, app_buf));
+            engine_buf->app_buf.tx_buf[PKT_PACE_IDX] = ctx->pace_cmd;
             spi_slave_queue_trans(SPI2_HOST, &engine_buf->_etrans, portMAX_DELAY);
         }
     }

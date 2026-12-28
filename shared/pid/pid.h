@@ -1,6 +1,5 @@
 #pragma once
 
-#include <stdbool.h>
 
 typedef struct pid_ctrl_t {
     float K_p;

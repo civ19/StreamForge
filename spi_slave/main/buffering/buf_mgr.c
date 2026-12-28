@@ -22,9 +22,6 @@
 static const char* TAG = "BUFFERING";
 
 static pipeline_stats_t p_stats;
-volatile uint8_t  s_pace_seen = 0;
-volatile uint32_t s_pkt_cnt = 0;
-
 size_t start_heap = 0;
 size_t runtime_baseline_heap = 0;
 
@@ -114,6 +111,7 @@ pkt_result_t process_received_packet(AppBuffer *finished_buf, bool *synced) {
 
 
 void consumer_task(void *pv) {
+    pipeline_ctx_t *ctx = (pipeline_ctx_t *)pv;
     AppBuffer *finished_buf = NULL;
     
     bool synced = false;
@@ -130,8 +128,8 @@ void consumer_task(void *pv) {
             vTaskDelay(pdMS_TO_TICKS(35));
 
             process_received_packet(finished_buf, &synced); //processing our packet then we send it over
-                
             xQueueSend(empty_queue, &finished_buf, 0); //send it even if it fails so we can continue the pipeline
+            ctx->s_pkts_done++;
 
         } else { 
            // mutex_log('E', TAG, "Timeout failed. No new buffer on time to CPU. Continuing pipeline...");
