@@ -17,12 +17,40 @@
 #define R 4.0f
 
 void pid_control_task(void *pv) {
-    pid_ctrl_t s_pid;
-    pid_init(&s_pid, K_P, KI_TS, 0.0f, TS_MS, U_MAX, R);
+    pipeline_ctx_t *ctx = (pipeline_ctx_t *)pv;
+    assert(ctx != NULL);
+    static pid_ctrl_t s_pid;
 
-    for(;;) {
+
+    //pid ctrl config
+    pid_init(&s_pid, K_P, KI_TS, 0.0f, /*u_prev: 35 is the delay d*/(float)TS_MS/35.0f, U_MAX, R);
+
+    TickType_t t_prev = xTaskGetTickCount(); //timestamp for T_s delay
+    
+    uint32_t d_prev = ctx->s_pkts_done;
+
+    printf("t_n,N_k,u_k,pace_cmd,pace_seen,d_k\n");
+    for(;;) {        
+        uint32_t N_k = get_pipeline_occupancy();
         
+        //set pace cmd by finding u
+        float u_k = pid_update(&s_pid, (float)N_k);
+        ctx->pace_cmd = u_to_pace_ms(u_k);
+
+        //find d_k
+        uint32_t done = ctx->s_pkts_done;
+        uint32_t d_k = done - d_prev;
+        d_prev = done;
+
+
+        printf("%lld,%lu,%.3f,%u,%u,%lu\n",
+                (long long)(esp_timer_get_time()/1000), (unsigned long)N_k, (double)u_k, (unsigned)ctx->pace_cmd, (unsigned)ctx->pace_seen, (unsigned long)d_k);
+       
+        vTaskDelayUntil(&t_prev, pdMS_TO_TICKS(TS_MS));
     }
+
+    
+
 }
 
 static uint8_t u_to_pace_ms(float u) {
@@ -31,9 +59,9 @@ static uint8_t u_to_pace_ms(float u) {
     float ms = u/(float)TS_MS;
     //clamping ms
     if(ms < 1.0f) ms = 1.0f;
-    if(ms > 255.0f) ms = 255.0f;
+    if(ms > 255) ms = 255.0f;
 
-    return (uint8_t)(ms + 0.5f);    
+    return u;    
 }
 
 void pid_recon_task(void *pv) {
