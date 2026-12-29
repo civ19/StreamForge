@@ -19,7 +19,7 @@
 #define SCLK GPIO_NUM_18
 #define CS   GPIO_NUM_5
 
-#define VERBOSE_MASTER 0
+
 
 static const char *TAG = "SPI_MASTER";
 
@@ -40,14 +40,15 @@ esp_err_t init_spi_bus(void) {
     
     CHECK_ERR(ret = spi_bus_initialize(SPI2_HOST, &bus_conf, SPI_DMA_CH_AUTO), return ret); //error checking
 
+    #if VERBOSE_MASTER
     mutex_log('E', TAG, "SPI Physical Bus Initialized Successfully.");
-
+    #endif
     return ESP_OK;
 }
 
 esp_err_t init_spi_devs(void) {
     spi_device_interface_config_t dev_conf = {
-        .clock_speed_hz = 1 * 1000 * 1000, //1mhz
+        .clock_speed_hz = 8 * 1000 * 1000, //8mhz
         .mode = 0,
         .spics_io_num = CS, //cs gpio
         .queue_size = 1, 
@@ -56,9 +57,9 @@ esp_err_t init_spi_devs(void) {
     esp_err_t ret;
 
     CHECK_ERR(ret = spi_bus_add_device(SPI2_HOST, &dev_conf, &master_handle), return ret);
-
+    #if VERBOSE_MASTER
     mutex_log('I', TAG, "SPI Dev Interface Initialized Successfully.");
-
+    #endif
     return ESP_OK;
 
 }
@@ -170,8 +171,10 @@ void master_transmit_task(void *pv) {
 
         for(int i = 0; i<t_n; i++) { //getting reuslt 
             CHECK_ERR(ret = spi_device_get_trans_result(master_handle,&trans_addr[i], portMAX_DELAY), vTaskDelete(NULL));
-            printf("Transaction buffer %d: ", i+1);
-            ESP_LOG_BUFFER_HEX(TAG, tx_buf[i], packet_size);
+            #if VERBOSE_MASTER
+                printf("Transaction buffer %d: ", i+1);
+                ESP_LOG_BUFFER_HEX(TAG, tx_buf[i], packet_size);
+            #endif
         }
 
         //read pid cmd sent from slave to then adjust 

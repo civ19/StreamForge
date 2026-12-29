@@ -170,8 +170,10 @@ void slave_transmit_task(void *pv) {
 
       
         // This prints out the rx_buf array values up to PKT_SIZE in Hex format
-       // ESP_LOG_BUFFER_HEX("SPI_SLAVE_ENGINE", finished_buf->rx_buf, PKT_SIZE);
-
+        #if VERBOSE_MASTER
+            ESP_LOG_BUFFER_HEX("SPI_SLAVE_ENGINE", finished_buf->rx_buf, PKT_SIZE);
+        #endif
+        
         ctx->pace_seen = finished_buf->rx_buf[PKT_PACE_IDX];
         ctx->pkts_total++;
 

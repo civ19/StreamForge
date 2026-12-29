@@ -13,13 +13,15 @@
 
 /* ---stress test macro ---*/
 #define STRESS_TEST_BOUNDED 0 
+#define VERBOSE_MASTER 0
 /* ---- plant shape ---------------------------------------------------------- */
-#define PKT_SIZE    16      /* bytes per frame   */
+#define PKT_SIZE    256      /* bytes per frame   */
 #define DATA_SIZE (PKT_SIZE - 2)   /* CRC covers all but the last 2   */
 #define PKT_PACE_IDX   2       /* payload byte carrying the pace command */
 
 #define POOL_SIZE  8       /* C — ceiling of N  */
-#define PRIME_COUNT 2       /* buffers pre-armed into DMA — floor of N   */
+#define PRIME_COUNT 2       /* buffers pre-armed into DMA — floor of N AND a dead time term cause B = PRIME_COUNT * T_txn, where T is the trasnaction time and t_xn
+                               is time to go across the wire   */
 
 /* ---- control loop -------------------------------------------------------- */
 #define TS_MS               10      /* T_s — control period (100 Hz)             */
@@ -45,7 +47,7 @@
 /* ---- gains ---------------------------------------------------------------
    K_max = 2 sin(pi / (2(2d-1)))  (proportional-only ceiling)
 
-     d = 11 ticks   operating point  -> K_max = 0.149   <- design target
+     d = 12-13 ticks   operating point  -> K_max = 0.149   <-- design target
      d = 20 ticks   slow rail        -> K_max = 0.080
 
    Loop delay measured two independent ways:
