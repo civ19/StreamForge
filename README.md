@@ -199,7 +199,7 @@ settles in 2.5 s; the excursion at t ≈ 29 s is a disturbance the loop rejects.
 ~35 ms later after processing, so a snapshot taken in between shows the packet in
 flight.
 
-### Python model
+### SITL Python model 
 
 The controller was developed against a simulation of the plant
 ([`sim/plant.py`](sim/plant.py)) with the same structure as the firmware, and both
@@ -215,6 +215,9 @@ ran on hardware.
 
 ![windup](docs/internals.png)
 
+### Integral windup vs no windup test on sim
+
+![windup_comp](docs/simulations/windup_test.png)
 ---
 
 ## Validation
