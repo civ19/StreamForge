@@ -1,8 +1,8 @@
 # StreamForge
 
-**A closed-loop SPI data pipeline on two ESP32s: DMA, double buffering, explicit buffer
+**A closed-loop SPI data pipeline on two ESP32s.** DMA, double buffering, explicit buffer
 ownership across FreeRTOS queues, and a PI controller that holds the pipeline at a
-chosen occupancy when nothing about it is constant.**
+chosen occupancy — **FreeRTOS, no Arduino layer, no HAL.**
 
 StreamForge is not "how to move bytes over SPI". It answers two questions: how do you
 keep data moving continuously while two subsystems own the same memory at different
