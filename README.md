@@ -213,7 +213,7 @@ ran on hardware.
 | Windup, no clamp vs conditional integration | 49 ticks pinned at ceiling vs 5 |
 | Oscillation period at the boundary | 10.5–11 ticks measured, 10.7 predicted, 12 from the continuous formula |
 
-![windup](docs/internals.png)
+![windup](docs/simulations/internals.png)
 
 ---
 
