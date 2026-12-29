@@ -35,9 +35,10 @@ MASTER_CHIP = esp32
 SLAVE_CHIP = esp32s3
 
 CAPTURE_FILE ?= trace.txt
+CAPTURE_PNG ?= hw_trace.png
 
 .PHONY: mon-slave mon-master mon-test flash-master flash-slave flash-test build-master build-slave build-test build clean-master clean-slave clean-test clean
-.PHONY: sweep-ki sweep-vel intern test-bench menu-master menu-slave menu-test log-slave
+.PHONY: sweep-ki sweep-vel intern test-bench menu-master menu-slave menu-test log-slave bench plot
 
 #overarching targets involving both master and slave
 all: build
@@ -48,22 +49,28 @@ clean: clean-master clean-slave clean-test
 
 export PYTHONUNBUFFERED := 1
 
+must_exist = $(if $(wildcard $(1)),$(abspath $(1)),$(error capture file not found: $(1)))
+
 #log captures
 capture-slave:
+	$(call check_file,$(CAPTURE_FILE))
 	"$(IDF_PYTHON)" sim/capture.py $(PORT_SLAVE) $(BAUD_RATE) $(CAPTURE_FILE)
 
 
 capture-master:
 	$(IDF) -C $(MASTER_DIR) -p $(PORT_MASTER) monitor > $(CAPTURE_FILE)
 
-trace:
-	cd sim && python plot_hw_trace.py ..\$(CAPTURE_FILE)
+plot:
+	$(call check_file,$(CAPTURE_FILE))
+	cd sim && python plot_hw_trace.py "$(call must_exist,$(CAPTURE_FILE))"
 
-trace-open:
-	cmd /c start "" sim\hw_trace.png
+plot-open:
+	$(call check_file,sim\$(CAPTURE_PNG))
+	cmd /c start "" sim\$(CAPTURE_PNG)
 
-benchmark:
+bench:
 	cd sim && python benchmark.py "$(abspath $(CAPTURE_FILE))"
+
 hwm:
 	powershell -NoProfile -Command "Select-String -Path trace.txt -Pattern 'hwm' | Select-Object -Last 5"
 

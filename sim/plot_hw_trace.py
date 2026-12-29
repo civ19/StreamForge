@@ -44,6 +44,8 @@ def main():
 
     a1.plot(t, [r["N"] for r in rows])
     a1.axhline(4.0, color="k", ls="--", lw=0.8, label="setpoint r=4")
+    a1.set_ylim(0, 8)
+    a1.set_yticks(range(0, 9))
     a1.set_ylabel("N (buffers)")
     a1.legend(); a1.grid(alpha=0.3)
 
@@ -59,6 +61,7 @@ def main():
     plt.tight_layout()
     plt.savefig("hw_trace.png", dpi=120)
     print(f"{len(rows)} rows -> hw_trace.png")
+
 
 if __name__ == "__main__":
     main()

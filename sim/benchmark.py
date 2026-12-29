@@ -12,6 +12,9 @@ R          = 4   # setpoint (bufs)
 TS_MS      = 10       # control period
 BAND       = 1   # tolerance = 1 buffer (quantisation floor)
 STACK_ALLOC = 6144
+PKT_SIZE = 256
+
+BOOT_WIN_MS = 10000
 
 def echo_lag(rows, max_lag=16, half_win_ms=600):
     """Best-fit lag (samples) between cmd and seen, using only windows
@@ -35,6 +38,8 @@ def echo_lag(rows, max_lag=16, half_win_ms=600):
 
 def metrics(rows):
     n = len(rows)
+    if n > 100 and PKT_SIZE != 256:
+        print(f"note: PKT_SIZE={PKT_SIZE}. Did pid_defs.h change?")
     dur_s = (rows[-1]["t"] - rows[0]["t"]) / 1000.0
     N = [r["N"] for r in rows]
     u = [r["u"] for r in rows]
@@ -46,7 +51,7 @@ def metrics(rows):
 
     # settling: from boot only (exclude the disturbance window), and to
     # exactly r — with an integer measurement a ±1 band is trivially met.
-    BOOT_WIN_MS = 10000
+    
     last_off = -1
     for i, r in enumerate(rows):
         if r["t"] - rows[0]["t"] >= BOOT_WIN_MS:
@@ -78,12 +83,15 @@ def metrics(rows):
 
     #echo lag: at which L does seen[k] best match cmd[k-L]?
     lag, scores = echo_lag(rows)
+
+    pkts = sum(r["dk"] for r in rows)
     
     return {
         "samples": n,
         "duration_s": round(dur_s, 1),
-        "packets": sum(r["dk"] for r in rows),
-        "throughput_pps": round(sum(r["dk"] for r in rows) / dur_s, 1),
+        "packets": pkts,
+        "throughput_pps": round(pkts / dur_s, 1),
+        "throughput_Bps": round(pkts / dur_s * PKT_SIZE, 1),
         "N_distribution": dict(sorted(Counter(N).items())),
         "steady_state_error_buf": round(sse, 2),
         "settling_s": round(settle_s, 1),
