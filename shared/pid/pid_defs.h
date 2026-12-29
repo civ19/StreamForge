@@ -45,16 +45,19 @@
 #define PACE_BOOT_MS        CONSUMER_DELAY_MS   /* master's boot default       */
 
 /* ---- gains ---------------------------------------------------------------
-   ceiling: K_max = 2 sin(pi/(2(2d-1))) = 0.1256 at d = 13 (P at boundary = 50 ticks = 500 ms)
+   ceiling: d = 11 ticks (measured from the ring period P = 42 ticks at the
+   boundary; corroborated by the echo lag and the delay accounting)
+     K_max = 2 sin(pi/(2(2d-1))) = 0.1495
+   K_P = 0.04 is 27% of the ceiling (3.7x margin).
 
-   swept (v1.4.0 stability check, temporary values — shipped K_P is 0.04):
-     K_P = 0.04    32% of ceiling  flat, dither only          <- shipped
-     K_P = 0.10    80%      rings, decays
-     K_P = 0.1256 100%     boundary
-     K_P = 0.15   120%             grows, pace clips at 80 ms
+   hardware sweep (v1.4.0; shipped value is 0.04):
+     K_P 0.04    27%  holds, no ring (1.4% off-setpoint, boot transient only)
+     K_P 0.10    67%  sustained +-1 limit cycle, P = 420 ms
+     K_P 0.1256  84%  sustained +-1 limit cycle
+     K_P 0.15   100%  +-1 limit cycle, pace clips at 80 ms (u < U_MIN)
 
-   K_P = 0.04 is 32% of the ceiling: 3.1x gain margin.
-   verified on silicon: e = +/-1 -> du = -/+0.0415 (0.0400 K_P + 0.0015 Ki*Ts)
+   The practical boundary is BELOW the linear closed form: occupancy is an
+   integer, so the loop has a +-0.5 buffer deadband the linear model ignores.
 */
 #define K_P                 0.04f
 #define KI_TS               0.0015f     /* Ki * Ts, precomputed               */
