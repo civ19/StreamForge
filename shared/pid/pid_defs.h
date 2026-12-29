@@ -45,18 +45,16 @@
 #define PACE_BOOT_MS        CONSUMER_DELAY_MS   /* master's boot default       */
 
 /* ---- gains ---------------------------------------------------------------
-   K_max = 2 sin(pi / (2(2d-1)))  (proportional-only ceiling)
+   ceiling: K_max = 2 sin(pi/(2(2d-1))) = 0.1256 at d = 13 (P at boundary = 50 ticks = 500 ms)
 
-     d = 12-13 ticks   operating point  -> K_max = 0.149   <-- design target
-     d = 20 ticks   slow rail        -> K_max = 0.080
+   swept (v1.4.0 stability check, temporary values — shipped K_P is 0.04):
+     K_P = 0.04    32% of ceiling  flat, dither only          <- shipped
+     K_P = 0.10    80%      rings, decays
+     K_P = 0.1256 100%     boundary
+     K_P = 0.15   120%             grows, pace clips at 80 ms
 
-   Loop delay measured two independent ways:
-     accounting:  sample-hold 1 + cmd out 3.4 + master vTaskDelay 3.4
-                  + transaction 3.4 + consumer 3.5  ~= 11 ticks (110 ms)
-     echo lag:    cmd -> pace_seen round trip, argmax at 13 samples (130 ms)
-
-   K_P = 0.04 is 27% of the operating-point ceiling (3.7x gain margin).
-   Verified on silicon: e = +/-1 -> du = -/+0.0415  (0.0400 K_P + 0.0015 Ki*Ts).
+   K_P = 0.04 is 32% of the ceiling: 3.1x gain margin.
+   verified on silicon: e = +/-1 -> du = -/+0.0415 (0.0400 K_P + 0.0015 Ki*Ts)
 */
 #define K_P                 0.04f
 #define KI_TS               0.0015f     /* Ki * Ts, precomputed               */

@@ -40,9 +40,12 @@ CAPTURE_PNG ?= hw_trace.png
 THEORY_FILE ?= kmax_theory.py
 THEORY_PNG ?= docs/kmax_theory_vs_empirical.png
 
+EMP_FILE ?= plot_sweep.py #empirical sweep
+EMP_PNG ?= docs/kmax_boundary_sweep.png
+
 .PHONY: mon-slave mon-master mon-test flash-master flash-slave flash-test build-master build-slave build-test build clean-master clean-slave clean-test clean
 .PHONY: sweep-ki sweep-vel intern test-bench menu-master menu-slave menu-test benchmark-open plot-benchmark benchmark
-.PHONY: capture-slave capture-master hwm set-targets plot-theory theory-open
+.PHONY: capture-slave capture-master hwm set-targets plot-theory theory-open plot-emp-sweep emp-open
 
 #overarching targets involving both master and slave
 all: build
@@ -66,11 +69,17 @@ capture-master:
 
 #plotting and theory
 
+emp-open:
+	cmd /c start "" "$(call must_exist,$(EMP_PNG))"
+
+plot-emp-sweep:
+	python sim/$(EMP_FILE)
+	
 theory-open:
 	cmd /c start "" "$(call must_exist,$(THEORY_PNG))"
 
 plot-theory:
-	python sim/$(THEORY_FILE)
+	"$(IDF_PYTHON)" sim/$(THEORY_FILE)
 
 plot-benchmark:
 	cd sim && python plot_hw_trace.py "$(call must_exist,$(CAPTURE_FILE))"

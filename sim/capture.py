@@ -1,4 +1,4 @@
-# sim/capture.py
+#!/usr/bin/env python3
 """Raw serial capture. Usage: python capture.py COM5 115200 trace.txt"""
 import sys, serial
 

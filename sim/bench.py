@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 from plant import BufferPlant
 from pid import PidController
 from pid import VelocityPidController
@@ -13,7 +14,7 @@ def dump_trace(path="../test_app/main/trace_pid.h",
 
     ns, us = [], []
     for _ in range(ticks):
-        n = p.N                       # what the controller reads
+        n = p.N    # what the controller reads
         u = c.update(n)
         ns.append(n); us.append(u)
         p.step(u)
