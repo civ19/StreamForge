@@ -1,0 +1,24 @@
+metric,value
+samples,6609
+duration_s,66.1
+sample_rate_hz,100.02
+packets,1888
+throughput_pps,28.6
+throughput_Bps,7314.3
+N_distribution,"{3: 45, 4: 6517, 5: 47}"
+steady_state_error_buf,0.0
+settling_s,3.3
+overshoot_pct,25.0
+n_disturbances,6
+disturbance_recovery_ms,"[10, 10, 10, 10, 10, 10]"
+disturbance_amp_buf,"[1, 1, 1, 1, 1, 1]"
+u_min,0.216
+u_max,0.356
+cmd_min,28
+cmd_max,46
+saturation_samples,0
+echo_lag_samples,13
+echo_lag_ms,130
+echo_match_pct,82.0
+echo_scores,"{0: 58.9, 1: 59.3, 2: 61.0, 3: 62.5, 4: 66.9, 5: 68.2, 6: 69.0, 7: 69.1, 8: 68.9, 9: 71.0, 10: 73.1, 11: 79.8, 12: 81.5, 13: 82.0, 14: 78.7, 15: 75.1}"
+stat_windows,"[998, 1000, 1000, 1000, 1000, 1000]"

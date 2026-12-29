@@ -35,9 +35,17 @@ MASTER_CHIP = esp32
 SLAVE_CHIP = esp32s3
 
 CAPTURE_FILE ?= trace.txt
+CAPTURE_PNG ?= hw_trace.png
+
+THEORY_FILE ?= kmax_theory.py
+THEORY_PNG ?= docs/kmax_theory_vs_empirical.png
+
+EMP_FILE ?= plot_sweep.py #empirical sweep
+EMP_PNG ?= docs/kmax_boundary_sweep.png
 
 .PHONY: mon-slave mon-master mon-test flash-master flash-slave flash-test build-master build-slave build-test build clean-master clean-slave clean-test clean
-.PHONY: sweep-ki sweep-vel intern test-bench menu-master menu-slave menu-test log-slave
+.PHONY: sweep-ki sweep-vel intern test-bench menu-master menu-slave menu-test benchmark-open plot-benchmark benchmark
+.PHONY: capture-slave capture-master hwm set-targets plot-theory theory-open plot-emp-sweep emp-open
 
 #overarching targets involving both master and slave
 all: build
@@ -48,6 +56,9 @@ clean: clean-master clean-slave clean-test
 
 export PYTHONUNBUFFERED := 1
 
+must_exist = $(if $(wildcard $(1)),$(abspath $(1)),$(error file not found: $(1)))
+
+
 #log captures
 capture-slave:
 	"$(IDF_PYTHON)" sim/capture.py $(PORT_SLAVE) $(BAUD_RATE) $(CAPTURE_FILE)
@@ -56,16 +67,31 @@ capture-slave:
 capture-master:
 	$(IDF) -C $(MASTER_DIR) -p $(PORT_MASTER) monitor > $(CAPTURE_FILE)
 
-trace:
-	cd sim && python plot_hw_trace.py ..\$(CAPTURE_FILE)
+#plotting and theory
 
-trace-open:
-	cmd /c start "" sim\hw_trace.png
+emp-open:
+	cmd /c start "" "$(call must_exist,$(EMP_PNG))"
+
+plot-emp-sweep:
+	python sim/$(EMP_FILE)
+	
+theory-open:
+	cmd /c start "" "$(call must_exist,$(THEORY_PNG))"
+
+plot-theory:
+	"$(IDF_PYTHON)" sim/$(THEORY_FILE)
+
+plot-benchmark:
+	cd sim && python plot_hw_trace.py "$(call must_exist,$(CAPTURE_FILE))"
+
+benchmark-open:
+	cmd /c start "" "$(call must_exist,sim\$(CAPTURE_PNG))"
 
 benchmark:
-	cd sim && python benchmark.py "$(abspath $(CAPTURE_FILE))"
+	cd sim && python benchmark.py "$(call must_exist,$(CAPTURE_FILE))"
+
 hwm:
-	powershell -NoProfile -Command "Select-String -Path trace.txt -Pattern 'hwm' | Select-Object -Last 5"
+	powershell -NoProfile -Command "Select-String -Path '$(CAPTURE_FILE)' -Pattern 'hwm' | Select-Object -Last 5"
 
 #sim
 sweep-ki:
@@ -82,6 +108,7 @@ test-bench:
 
 set-targets:
 	$(IDF) -C $(MASTER_DIR) set-target $(MASTER_CHIP)
+	$(IDF) -C $(SLAVE_DIR)  set-target $(SLAVE_CHIP)
 
 #utility
 menu-master:
@@ -107,9 +134,6 @@ build-master:
 
 
 #spi slave
-
-log-slave: 
-	make mon-slave 2>&1 | Tee-Object -FilePath trace.txt
 
 mon-slave: 
 	$(IDF) -C $(SLAVE_DIR) -p $(PORT_SLAVE) flash monitor

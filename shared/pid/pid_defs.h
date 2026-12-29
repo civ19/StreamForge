@@ -13,13 +13,15 @@
 
 /* ---stress test macro ---*/
 #define STRESS_TEST_BOUNDED 0 
+#define VERBOSE_MASTER 0
 /* ---- plant shape ---------------------------------------------------------- */
-#define PKT_SIZE    16      /* bytes per frame   */
+#define PKT_SIZE    256      /* bytes per frame   */
 #define DATA_SIZE (PKT_SIZE - 2)   /* CRC covers all but the last 2   */
 #define PKT_PACE_IDX   2       /* payload byte carrying the pace command */
 
 #define POOL_SIZE  8       /* C — ceiling of N  */
-#define PRIME_COUNT 2       /* buffers pre-armed into DMA — floor of N   */
+#define PRIME_COUNT 2       /* buffers pre-armed into DMA — floor of N AND a dead time term cause B = PRIME_COUNT * T_txn, where T is the trasnaction time and t_xn
+                               is time to go across the wire   */
 
 /* ---- control loop -------------------------------------------------------- */
 #define TS_MS               10      /* T_s — control period (100 Hz)             */
@@ -43,18 +45,19 @@
 #define PACE_BOOT_MS        CONSUMER_DELAY_MS   /* master's boot default       */
 
 /* ---- gains ---------------------------------------------------------------
-   K_max = 2 sin(pi / (2(2d-1)))  (proportional-only ceiling)
+   ceiling: d = 11 ticks (measured from the ring period P = 42 ticks at the
+   boundary; corroborated by the echo lag and the delay accounting)
+     K_max = 2 sin(pi/(2(2d-1))) = 0.1495
+   K_P = 0.04 is 27% of the ceiling (3.7x margin).
 
-     d = 11 ticks   operating point  -> K_max = 0.149   <- design target
-     d = 20 ticks   slow rail        -> K_max = 0.080
+   hardware sweep (v1.4.0; shipped value is 0.04):
+     K_P 0.04    27%  holds, no ring (1.4% off-setpoint, boot transient only)
+     K_P 0.10    67%  sustained +-1 limit cycle, P = 420 ms
+     K_P 0.1256  84%  sustained +-1 limit cycle
+     K_P 0.15   100%  +-1 limit cycle, pace clips at 80 ms (u < U_MIN)
 
-   Loop delay measured two independent ways:
-     accounting:  sample-hold 1 + cmd out 3.4 + master vTaskDelay 3.4
-                  + transaction 3.4 + consumer 3.5  ~= 11 ticks (110 ms)
-     echo lag:    cmd -> pace_seen round trip, argmax at 13 samples (130 ms)
-
-   K_P = 0.04 is 27% of the operating-point ceiling (3.7x gain margin).
-   Verified on silicon: e = +/-1 -> du = -/+0.0415  (0.0400 K_P + 0.0015 Ki*Ts).
+   The practical boundary is BELOW the linear closed form: occupancy is an
+   integer, so the loop has a +-0.5 buffer deadband the linear model ignores.
 */
 #define K_P                 0.04f
 #define KI_TS               0.0015f     /* Ki * Ts, precomputed               */

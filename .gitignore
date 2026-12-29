@@ -83,4 +83,11 @@ Desktop.ini
 *.sln.docstates # Visual Studio
 
 *.xml
+
+# Ignore generated Repomix bundles
+repomix-output.*
+
+*repomix*
+
 .repomixignore
+repomix.config.json

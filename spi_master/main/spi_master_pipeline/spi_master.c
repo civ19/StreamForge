@@ -19,7 +19,7 @@
 #define SCLK GPIO_NUM_18
 #define CS   GPIO_NUM_5
 
-#define VERBOSE_MASTER 0
+
 
 static const char *TAG = "SPI_MASTER";
 
@@ -40,14 +40,15 @@ esp_err_t init_spi_bus(void) {
     
     CHECK_ERR(ret = spi_bus_initialize(SPI2_HOST, &bus_conf, SPI_DMA_CH_AUTO), return ret); //error checking
 
+    #if VERBOSE_MASTER
     mutex_log('E', TAG, "SPI Physical Bus Initialized Successfully.");
-
+    #endif
     return ESP_OK;
 }
 
 esp_err_t init_spi_devs(void) {
     spi_device_interface_config_t dev_conf = {
-        .clock_speed_hz = 1 * 1000 * 1000, //1mhz
+        .clock_speed_hz = 8 * 1000 * 1000, //8mhz
         .mode = 0,
         .spics_io_num = CS, //cs gpio
         .queue_size = 1, 
@@ -56,9 +57,9 @@ esp_err_t init_spi_devs(void) {
     esp_err_t ret;
 
     CHECK_ERR(ret = spi_bus_add_device(SPI2_HOST, &dev_conf, &master_handle), return ret);
-
+    #if VERBOSE_MASTER
     mutex_log('I', TAG, "SPI Dev Interface Initialized Successfully.");
-
+    #endif
     return ESP_OK;
 
 }
@@ -68,7 +69,7 @@ spi_transaction_t init_trans(uint8_t *tx_buf, uint8_t *rx_buf, size_t p_size) { 
     spi_transaction_t _trans = {};
     _trans.tx_buffer = tx_buf;
     _trans.rx_buffer = rx_buf;
-    _trans.length = p_size * 8; //16 bytes, 8 bits per byte
+    _trans.length = p_size * 8; //256 bytes, 8 bits per byte
 
     return _trans; //also this is just a helper function to generate transactions. will be good for scale/when you want alot of transactions asyncrhonously
 
@@ -108,13 +109,12 @@ void master_transmit_task(void *pv) {
     
     uint32_t pace_ms = PACE_BOOT_MS; //current T_s
 
-    size_t packet_size = 16; //16 for 16 bytes
     esp_err_t ret;
 
     spi_transaction_t _trans[t_n]; //arr of transactions
     spi_transaction_t *trans_addr[t_n];
 
-    uint8_t tx_data[packet_size];
+    uint8_t tx_data[PKT_SIZE];
 
     uint8_t *tx_buf[t_n]; //ptrs to the buffers were gonna allocate later
     uint8_t *rx_buf[t_n];
@@ -124,13 +124,13 @@ void master_transmit_task(void *pv) {
 
 
     //allocating bufs then checking if any of the buf allocs failed
-    ret = scale_buf_alloc(tx_buf, rx_buf, t_n, packet_size);
+    ret = scale_buf_alloc(tx_buf, rx_buf, t_n, PKT_SIZE);
     if (ret != ESP_OK) vTaskDelete(NULL);
 
 
     //initializing and scaling transactions and configuring em
     for(int i = 0; i<t_n; i++) { 
-        _trans[i] = init_trans(tx_buf[i], rx_buf[i], packet_size);
+        _trans[i] = init_trans(tx_buf[i], rx_buf[i], PKT_SIZE);
     }
 
     static int i = 1;
@@ -152,8 +152,8 @@ void master_transmit_task(void *pv) {
 
         //clearing rx bufs and copying tx data into the allocated buf
         for(int i = 0; i<t_n; i++) {
-            memcpy(tx_buf[i], tx_data, packet_size);
-            memset(rx_buf[i], 0x00, packet_size);
+            memcpy(tx_buf[i], tx_data, PKT_SIZE);
+            memset(rx_buf[i], 0x00, PKT_SIZE);
         }
 
         for(int k = 0; k<t_n; k++) { //queuing all transactions and getting the addr of all
@@ -165,13 +165,15 @@ void master_transmit_task(void *pv) {
         #if VERBOSE_MASTER
             mutex_log('I', TAG, "All transactions successfully queued...");
             printf("Transaction buffer %d: ", i+1);
-            ESP_LOG_BUFFER_HEX(TAG, tx_buf[i], packet_size);
+            ESP_LOG_BUFFER_HEX(TAG, tx_buf[i], PKT_SIZE);
         #endif
 
         for(int i = 0; i<t_n; i++) { //getting reuslt 
             CHECK_ERR(ret = spi_device_get_trans_result(master_handle,&trans_addr[i], portMAX_DELAY), vTaskDelete(NULL));
-            printf("Transaction buffer %d: ", i+1);
-            ESP_LOG_BUFFER_HEX(TAG, tx_buf[i], packet_size);
+            #if VERBOSE_MASTER
+                printf("Transaction buffer %d: ", i+1);
+                ESP_LOG_BUFFER_HEX(TAG, tx_buf[i], PKT_SIZE);
+            #endif
         }
 
         //read pid cmd sent from slave to then adjust 
@@ -180,8 +182,8 @@ void master_transmit_task(void *pv) {
 
         //resetting bufs to 0 so we can reuse them for all trans 
         for(int i = 0; i<t_n; i++) {
-            memset(tx_buf[i], 0x00, packet_size);
-            memset(rx_buf[i], 0x00, packet_size);
+            memset(tx_buf[i], 0x00, PKT_SIZE);
+            memset(rx_buf[i], 0x00, PKT_SIZE);
         }
         
         
