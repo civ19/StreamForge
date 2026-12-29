@@ -52,6 +52,8 @@ docs/
     internals.png
     sweep_ki.png
     windup_test.png
+  hw_trace_closed_loop.png
+  trace_closed_loop.txt
 shared/
   pid/
     pid_defs.h
@@ -67,6 +69,10 @@ shared/
     forge_log.h
 sim/
   bench.py
+  benchmark.py
+  benchmarks.csv
+  capture.py
+  hw_trace.png
   internals.png
   pid.py
   plant.py
@@ -111,12 +117,15 @@ test_app/
   sdkconfig.defaults
   tests.md
 .gitignore
+benchmarks.csv
 CMakeLists.txt
 hw_trace.png
 Makefile
 README.md
 repomix.config.json
 StreamForge.code-workspace
+t12.txt
+trace_stats.txt
 </directory_structure>
 
 <files>
@@ -230,24 +239,6 @@ include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 project(spi_slave)
 </file>
 
-<file path="repomix.config.json">
-{
-  "ignore": {
-    "useGitignore": true,
-    "useDefaultPatterns": true,
-    "customPatterns": [
-      "trace.txt",
-      "**/test_app/main/fff.h",
-      "sdkconfig",
-      "sdkconfig.*",
-      "*.old",
-      "*.ini",
-      "dependencies.lock"
-    ]
-  }
-}
-</file>
-
 <file path="docs/diagrams/placeholder.txt">
 
 </file>
@@ -286,6 +277,49 @@ void* dma_slave_alloc(size_t size) {
         action; \
     } \
 } while(0)
+</file>
+
+<file path="sim/benchmarks.csv">
+metric,value
+samples,6794
+duration_s,67.9
+packets,1941
+throughput_pps,28.6
+N_distribution,"{3: 44, 4: 6730, 5: 20}"
+steady_state_error_buf,0.0
+settling_s,0.0
+overshoot_pct,25.0
+n_disturbances,4
+disturbance_recovery_ms,"[10, 10, 10, 10]"
+disturbance_amp_buf,"[1, 1, 1, 1]"
+u_min,0.238
+u_max,0.342
+cmd_min,29
+cmd_max,42
+saturation_samples,0
+echo_lag_samples,13
+echo_lag_ms,130
+echo_match_pct,99.0
+</file>
+
+<file path="sim/capture.py">
+# sim/capture.py
+"""Raw serial capture. Usage: python capture.py COM5 115200 trace.txt"""
+import sys, serial
+
+port, baud, out = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+s = serial.Serial(port, baud, timeout=0.5)
+s.dtr = False                      # ← see note below
+s.rts = False
+with open(out, "wb") as f:
+    print(f"capturing {port} @ {baud} -> {out}  (Ctrl+C to stop)")
+    try:
+        while True:
+            f.write(s.read(4096))
+            f.flush()
+    except KeyboardInterrupt:
+        pass
+print("done")
 </file>
 
 <file path="spi_master/main/spi_master_pipeline/spi_master.h">
@@ -430,6 +464,30 @@ FAQ:
 Why one big func for process bool?
 </file>
 
+<file path="benchmarks.csv">
+metric,value
+samples,6794
+duration_s,67.9
+packets,1941
+throughput_pps,28.6
+N_distribution,"{3: 44, 4: 6730, 5: 20}"
+steady_state_error_buf,0.0
+settling_s,2.5
+overshoot_pct,25.0
+n_disturbances,4
+disturbance_recovery_ms,"[10, 10, 10, 10]"
+disturbance_amp_buf,"[1, 1, 1, 1]"
+u_min,0.238
+u_max,0.342
+cmd_min,29
+cmd_max,42
+saturation_samples,0
+echo_lag_samples,13
+echo_lag_ms,130
+echo_match_pct,85.2
+echo_scores,"{0: 58.6, 1: 59.1, 2: 61.2, 3: 63.0, 4: 66.6, 5: 68.2, 6: 70.1, 7: 70.7, 8: 71.7, 9: 74.5, 10: 77.7, 11: 83.3, 12: 84.5, 13: 85.2, 14: 81.2, 15: 77.9}"
+</file>
+
 <file path="CMakeLists.txt">
 cmake_minimum_required(VERSION 3.16)
 
@@ -437,70 +495,142 @@ include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 project(StreamForge)
 </file>
 
-<file path="shared/pid/pid_defs.h">
-#pragma once
+<file path="repomix.config.json">
+{
+  "ignore": {
+    "useGitignore": true,
+    "useDefaultPatterns": true,
+    "customPatterns": [
+      "trace.txt",
+      "**/test_app/main/fff.h",
+      "sdkconfig",
+      "sdkconfig.*",
+      "*.old",
+      "*.ini",
+      "dependencies.lock"
+    ]
+  }
+}
+</file>
 
-/* ===========================================================================
-   StreamForge v1.3.0 — closed-loop definition.
+<file path="sim/benchmark.py">
+#!/usr/bin/env python3
+"""Compute the closed-loop benchmark table from a UART capture.
 
-   Every number here is coupled. Change ONE and the chain below moves:
-       CONSUMER_DELAY_MS -> d -> steady-state pace -> loop delay
-       -> K_max -> K_P -> quantisation floor -> LSBs per buffer
+Usage:  python benchmark.py trace.txt
+Writes benchmarks.csv and prints the markdown for the README.
+"""
+import sys, csv
+from collections import Counter
+from plot_hw_trace import parse
 
-   Re-derive the chain if you touch anything. Pure preprocessor header:
-   no includes, no ESP headers — safe for host tests.
-   =========================================================================== */
+R          = 4   # setpoint (bufs)
+TS_MS      = 10       # control period
+BAND       = 1   # tolerance = 1 buffer (quantisation floor)
+STACK_ALLOC = 6144
 
-/* ---stress test macro ---*/
-#define STRESS_TEST_BOUNDED 0 
-/* ---- plant shape ---------------------------------------------------------- */
-#define PKT_SIZE    16      /* bytes per frame   */
-#define DATA_SIZE (PKT_SIZE - 2)   /* CRC covers all but the last 2   */
-#define PKT_PACE_IDX   2       /* payload byte carrying the pace command */
+def echo_lag(rows, max_lag=16, half_win_ms=600):
+    """Best-fit lag (samples) between cmd and seen, using only windows
+    around cmd transitions — elsewhere cmd is constant and the fit is flat."""
+    trans = [rows[k]["t"] for k in range(1, len(rows))
+             if rows[k]["cmd"] != rows[k - 1]["cmd"]]
+    if not trans:
+        return 0, {}
+    seg = [r for r in rows
+           if any(t - half_win_ms <= r["t"] <= t + half_win_ms for t in trans)]
+    if len(seg) < max_lag * 2:
+        return 0, {}
 
-#define POOL_SIZE  8       /* C — ceiling of N  */
-#define PRIME_COUNT 2       /* buffers pre-armed into DMA — floor of N   */
+    scores = {}
+    for L in range(max_lag):
+        m = sum(1 for k in range(L, len(seg)) if seg[k]["seen"] == seg[k - L]["cmd"])
+        scores[L] = 100.0 * m / (len(seg) - L)
 
-/* ---- control loop -------------------------------------------------------- */
-#define TS_MS               10      /* T_s — control period (100 Hz)             */
-#define R        ((float)POOL_SIZE / 2.0f)   /* r = 4.0, interior  */
+    lag = max(scores, key=scores.get)
+    return lag, scores
 
-/* ---- actuator rails ------------------------------------------------------
-   FAST: bounded by OS overhead. vTaskDelay(1) doesnt deliver 1 ms
-   SLOW: must exceed the load, or N saturates at the ceiling.
-   Both are gain-design decisions, not transport limits.                    */
-#define PACE_FASTEST_MS     5
-#define PACE_SLOWEST_MS     80
-#define U_MAX               ((float)TS_MS / PACE_FASTEST_MS)   /* 2.0  /tick   */
-#define U_MIN               ((float)TS_MS / PACE_SLOWEST_MS)   /* 0.125 /tick  */
+def metrics(rows):
+    n = len(rows)
+    dur_s = (rows[-1]["t"] - rows[0]["t"]) / 1000.0
+    N = [r["N"] for r in rows]
+    u = [r["u"] for r in rows]
+    cmd = [r["cmd"] for r in rows]
 
-/* ---- disturbance ---------------------------------------------------------
-   The consumer's service time. THE throughput limiter.
-   d = 1000 / CONSUMER_DELAY_MS = 28.6 pkt/s = 0.286 arrivals/tick.
-   Chosen so the steady-state pace (35 ms) sits >= 2x above the quantisation
-   floor sqrt(TS_MS / K_P) = 16 ms -> ~5 LSBs per buffer of error.          */
-#define CONSUMER_DELAY_MS   35
-#define PACE_BOOT_MS        CONSUMER_DELAY_MS   /* master's boot default       */
+    #steady state: last 20 s
+    tail = [r for r in rows if r["t"] > rows[-1]["t"] - 20000]
+    sse = sum(r["N"] for r in tail) / len(tail) - R
 
-/* ---- gains ---------------------------------------------------------------
-   K_max = 2 sin(pi / (2(2d-1))), and worst-case d approx 20 ticks (slow rail) -> 0.08
-   K_P = 0.04 is ~50% of the worst-case ceiling.                          */
-#define K_P                 0.04f
-#define KI_TS               0.0015f     /* Ki * Ts, precomputed               */
+    # settling: from boot only (exclude the disturbance window), and to
+    # exactly r — with an integer measurement a ±1 band is trivially met.
+    BOOT_WIN_MS = 10000
+    last_off = -1
+    for i, r in enumerate(rows):
+        if r["t"] - rows[0]["t"] >= BOOT_WIN_MS:
+            break
+        if N[i] != R:
+            last_off = i
+    settle_s = ((rows[last_off + 1]["t"] - rows[0]["t"]) / 1000.0) if last_off >= 0 else 0.0
 
-/* ---- compile-time contract ----------------------------------------------- */
-#if (POOL_SIZE < 4)
-#  error "POOL_SIZE must be >= 4 for an interior setpoint"
-#endif
-#if (PRIME_COUNT >= POOL_SIZE / 2)
-#  error "PRIME_COUNT must be < POOL_SIZE/2, or the setpoint is unreachable"
-#endif
-#if (PACE_FASTEST_MS >= PACE_SLOWEST_MS)
-#  error "actuator rails inverted"
-#endif
-#if (CONSUMER_DELAY_MS > PACE_SLOWEST_MS)
-#  error "CONSUMER_DELAY_MS exceeds PACE_SLOWEST_MS — the load cannot be matched"
-#endif
+    # overshoot during the first 5 s
+    head = [r["N"] for r in rows if r["t"] - rows[0]["t"] < 5000]
+    overshoot_pct = 100.0 * (max(head) - R) / R
+
+    # disturbance: bursts of |N-R| after the first 10 s
+    bursts, run = [], []
+    for r in rows:
+        if r["t"] - rows[0]["t"] < 10000:
+            continue
+        if abs(r["N"] - R) > 0:
+            run.append(r)
+        elif run:
+            bursts.append(run); run = []
+    if run: bursts.append(run)
+    rec = [dict(t_ms=len(b) * TS_MS,
+                amp=max(abs(x["N"] - R) for x in b)) for b in bursts]
+
+    #actuator saturation
+    sat = sum(1 for x in u if x <= 0.125 or x >= 2.0) + \
+          sum(1 for c in cmd if c <= 5 or c >= 80)
+
+    #echo lag: at which L does seen[k] best match cmd[k-L]?
+    lag, scores = echo_lag(rows)
+    
+    return {
+        "samples": n,
+        "duration_s": round(dur_s, 1),
+        "packets": sum(r["dk"] for r in rows),
+        "throughput_pps": round(sum(r["dk"] for r in rows) / dur_s, 1),
+        "N_distribution": dict(sorted(Counter(N).items())),
+        "steady_state_error_buf": round(sse, 2),
+        "settling_s": round(settle_s, 1),
+        "overshoot_pct": round(overshoot_pct, 1),
+        "n_disturbances": len(rec),
+        "disturbance_recovery_ms": [b["t_ms"] for b in rec],
+        "disturbance_amp_buf": [b["amp"] for b in rec],
+        "u_min": round(min(u), 3), "u_max": round(max(u), 3),
+        "cmd_min": min(cmd), "cmd_max": max(cmd),
+        "saturation_samples": sat,
+        "echo_lag_samples": lag,
+        "echo_lag_ms": lag * TS_MS,
+        "echo_match_pct": round(scores.get(lag, 0.0), 1),
+        "echo_scores": {k: round(v, 1) for k, v in scores.items()},
+    }
+
+if __name__ == "__main__":
+    path = sys.argv[1] if len(sys.argv) > 1 else "trace.txt"
+    rows = parse(path)
+    if not rows:
+        sys.exit(f"no rows parsed from {path}")
+    m = metrics(rows)
+
+    with open("benchmarks.csv", "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["metric", "value"])
+        w.writerows(m.items())
+
+    print(f"{m['samples']} samples, {m['duration_s']} s, {m['packets']} packets\n")
+    for k, v in m.items():
+        print(f"| {k} | {v} |")
 </file>
 
 <file path="sim/plot_hw_trace.py">
@@ -575,93 +705,6 @@ CONFIG_IDF_TARGET="esp32"
 CONFIG_FREERTOS_HZ=1000
 </file>
 
-<file path="test_app/main/test_pipeline.c">
-#include "unity.h"
-#include "fff.h"
-#include "spi_slave.h"
-#include "buf_mgr.h"
-
-#include "forge_log.h"
-
-#include "freertos/FreeRTOS.h"
-#include "freertos/queue.h"
-#include "app_types.h"
-
-
-DECLARE_FAKE_VALUE_FUNC(void *, dma_alloc, size_t);
-
-/* allocator based on dma_alloc to prevent the other fake's hijack */
-
-static void *real_dma_alloc_forwarder(size_t size) {
-    return heap_caps_malloc(size, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
-} 
-/* integration processing test */
-void test_pipeline_MalformedPacket_ShouldBypassDownstreamAndSafelyRecycle(void) {
-    //ARRANGE
-    dma_alloc_fake.custom_fake = real_dma_alloc_forwarder;
-
-    printMutex = xSemaphoreCreateMutex();
-
-    //make bufs
-    /* Starting pipeline and spinning up our first queue */
-    //ACT
-    buf_setup();
-
-
-    AppBuffer *dma_intercept = NULL;
-    BaseType_t ret;
-    ret = xQueueReceive(empty_queue, &dma_intercept, portMAX_DELAY); /* When we spin up buf setup, we should use our dma intercept buf to  catch it*/
-    /*But it *should* pass*/
-    TEST_ASSERT_EQUAL_INT_MESSAGE(pdPASS, ret, "DMA Failed to intercept the buffer from CPU.");
-
-    /* configuring the buffer for mock test*/
-    dma_intercept->rx_buf[0] = 0x3C; /*Bad magic byte*/
-    dma_intercept->rx_buf[1] = 0x22;
-
-
-    /*Sending it to cpu, just like production*/
-    ret = xQueueSend(full_queue, &dma_intercept, 0);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(pdPASS, ret, "DMA Failed to send the buffer to the CPU.");
-
-    /* CPU side: giving the address of the dma buffer to cpu so it can point to it too*/
-    AppBuffer *cpu_intercept = NULL;
-    ret = xQueueReceive(full_queue, &cpu_intercept, portMAX_DELAY);
-    TEST_ASSERT_EQUAL_INT(pdPASS, ret);
-    
-    bool mock_sync = false;
-
-    /*processing the buffer */
-    bool result = process_received_packet(cpu_intercept, &mock_sync);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(result, PKT_MALF_MAGIC, "bad magic should be PKT_MALF_MAGIC.");
-
-    
-    ret = xQueueSend(empty_queue, &cpu_intercept, 0); /*sending the queue and putting it on cpu buf*/
-    TEST_ASSERT_EQUAL_INT_MESSAGE(pdPASS, ret, "CPU Failed to send the buffer to DMA.");
-
-    /* making sure it recycled the buffer */
-    AppBuffer *pool_filler_buf = NULL;
-    AppBuffer *recycled_buf = NULL; 
-
-    // Flush the second pre-allocated buffer (bufs[1]) that was already waiting in the FIFO
-    ret = xQueueReceive(empty_queue, &pool_filler_buf, portMAX_DELAY);
-    TEST_ASSERT_EQUAL_INT(pdPASS, ret);
-
-    // Now, the next buffer in line is guaranteed to be your recycled dma_intercept block!
-    ret = xQueueReceive(empty_queue, &recycled_buf, portMAX_DELAY); 
-    TEST_ASSERT_EQUAL_INT(pdPASS, ret);
-
-    // This assertion will now PASS successfully!
-    TEST_ASSERT_EQUAL_PTR(dma_intercept, recycled_buf); 
-
-    // Verify whole-array sanitation on the recycled buffer block
-    for(int i = 0; i < PKT_SIZE; i++) {
-        TEST_ASSERT_EQUAL_UINT8_MESSAGE(0x00, recycled_buf->rx_buf[i], "CPU failed to clear RX buf.");
-        TEST_ASSERT_EQUAL_UINT8_MESSAGE(0x00, recycled_buf->tx_buf[i], "CPU failed to clear TX buf.");
-    }
-
-}
-</file>
-
 <file path="test_app/sdkconfig.defaults">
 CONFIG_IDF_TARGET="esp32s3"
 CONFIG_FREERTOS_HZ=1000
@@ -697,6 +740,83 @@ CONFIG_FREERTOS_HZ=1000
 	],
 	"settings": {}
 }
+</file>
+
+<file path="shared/pid/pid_defs.h">
+#pragma once
+
+/* ===========================================================================
+   StreamForge v1.3.0 — closed-loop definition.
+
+   Every number here is coupled. Change ONE and the chain below moves:
+       CONSUMER_DELAY_MS -> d -> steady-state pace -> loop delay
+       -> K_max -> K_P -> quantisation floor -> LSBs per buffer
+
+   Re-derive the chain if you touch anything. Pure preprocessor header:
+   no includes, no ESP headers — safe for host tests.
+   =========================================================================== */
+
+/* ---stress test macro ---*/
+#define STRESS_TEST_BOUNDED 0 
+/* ---- plant shape ---------------------------------------------------------- */
+#define PKT_SIZE    16      /* bytes per frame   */
+#define DATA_SIZE (PKT_SIZE - 2)   /* CRC covers all but the last 2   */
+#define PKT_PACE_IDX   2       /* payload byte carrying the pace command */
+
+#define POOL_SIZE  8       /* C — ceiling of N  */
+#define PRIME_COUNT 2       /* buffers pre-armed into DMA — floor of N   */
+
+/* ---- control loop -------------------------------------------------------- */
+#define TS_MS               10      /* T_s — control period (100 Hz)             */
+#define R        ((float)POOL_SIZE / 2.0f)   /* r = 4.0, interior  */
+
+/* ---- actuator rails ------------------------------------------------------
+   FAST: bounded by OS overhead. vTaskDelay(1) doesnt deliver 1 ms
+   SLOW: must exceed the load, or N saturates at the ceiling.
+   Both are gain-design decisions, not transport limits.                    */
+#define PACE_FASTEST_MS     5
+#define PACE_SLOWEST_MS     80
+#define U_MAX               ((float)TS_MS / PACE_FASTEST_MS)   /* 2.0  /tick   */
+#define U_MIN               ((float)TS_MS / PACE_SLOWEST_MS)   /* 0.125 /tick  */
+
+/* ---- disturbance ---------------------------------------------------------
+   The consumer's service time. THE throughput limiter.
+   d = 1000 / CONSUMER_DELAY_MS = 28.6 pkt/s = 0.286 arrivals/tick.
+   Chosen so the steady-state pace (35 ms) sits >= 2x above the quantisation
+   Measured: 28.6 pkt/s (1941 packets / 67.9 s), 0 errors, heap flat over 60 s. */
+#define CONSUMER_DELAY_MS   35
+#define PACE_BOOT_MS        CONSUMER_DELAY_MS   /* master's boot default       */
+
+/* ---- gains ---------------------------------------------------------------
+   K_max = 2 sin(pi / (2(2d-1)))  (proportional-only ceiling)
+
+     d = 11 ticks   operating point  -> K_max = 0.149   <- design target
+     d = 20 ticks   slow rail        -> K_max = 0.080
+
+   Loop delay measured two independent ways:
+     accounting:  sample-hold 1 + cmd out 3.4 + master vTaskDelay 3.4
+                  + transaction 3.4 + consumer 3.5  ~= 11 ticks (110 ms)
+     echo lag:    cmd -> pace_seen round trip, argmax at 13 samples (130 ms)
+
+   K_P = 0.04 is 27% of the operating-point ceiling (3.7x gain margin).
+   Verified on silicon: e = +/-1 -> du = -/+0.0415  (0.0400 K_P + 0.0015 Ki*Ts).
+*/
+#define K_P                 0.04f
+#define KI_TS               0.0015f     /* Ki * Ts, precomputed               */
+
+/* ---- compile-time contract ----------------------------------------------- */
+#if (POOL_SIZE < 4)
+#  error "POOL_SIZE must be >= 4 for an interior setpoint"
+#endif
+#if (PRIME_COUNT >= POOL_SIZE / 2)
+#  error "PRIME_COUNT must be < POOL_SIZE/2, or the setpoint is unreachable"
+#endif
+#if (PACE_FASTEST_MS >= PACE_SLOWEST_MS)
+#  error "actuator rails inverted"
+#endif
+#if (CONSUMER_DELAY_MS > PACE_SLOWEST_MS)
+#  error "CONSUMER_DELAY_MS exceeds PACE_SLOWEST_MS — the load cannot be matched"
+#endif
 </file>
 
 <file path="shared/pid/pid.c">
@@ -805,6 +925,97 @@ void app_main(void) {
 <file path="spi_slave/sdkconfig.defaults">
 CONFIG_IDF_TARGET="esp32s3"
 CONFIG_FREERTOS_HZ=1000
+</file>
+
+<file path="test_app/main/test_pipeline.c">
+#include "unity.h"
+#include "fff.h"
+#include "spi_slave.h"
+#include "buf_mgr.h"
+
+#include "forge_log.h"
+
+#include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
+#include "app_types.h"
+#include "pid_defs.h"
+
+
+DECLARE_FAKE_VALUE_FUNC(void *, dma_alloc, size_t);
+
+/* allocator based on dma_alloc to prevent the other fake's hijack */
+
+static void *real_dma_alloc_forwarder(size_t size) {
+    return heap_caps_malloc(size, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+} 
+/* integration processing test */
+void test_pipeline_MalformedPacket_ShouldBypassDownstreamAndSafelyRecycle(void) {
+    //ARRANGE
+    dma_alloc_fake.custom_fake = real_dma_alloc_forwarder;
+
+    printMutex = xSemaphoreCreateMutex();
+
+    //make bufs
+    /* Starting pipeline and spinning up our first queue */
+    //ACT
+    buf_setup();
+
+
+    AppBuffer *dma_intercept = NULL;
+    BaseType_t ret;
+    ret = xQueueReceive(empty_queue, &dma_intercept, portMAX_DELAY); /* When we spin up buf setup, we should use our dma intercept buf to  catch it*/
+    /*But it *should* pass*/
+    TEST_ASSERT_EQUAL_INT_MESSAGE(pdPASS, ret, "DMA Failed to intercept the buffer from CPU.");
+
+    /* configuring the buffer for mock test*/
+    dma_intercept->rx_buf[0] = 0x3C; /*Bad magic byte*/
+    dma_intercept->rx_buf[1] = 0x22;
+
+
+    /*Sending it to cpu, just like production*/
+    ret = xQueueSend(full_queue, &dma_intercept, 0);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(pdPASS, ret, "DMA Failed to send the buffer to the CPU.");
+
+    /* CPU side: giving the address of the dma buffer to cpu so it can point to it too*/
+    AppBuffer *cpu_intercept = NULL;
+    ret = xQueueReceive(full_queue, &cpu_intercept, portMAX_DELAY);
+    TEST_ASSERT_EQUAL_INT(pdPASS, ret);
+    
+    bool mock_sync = false;
+
+    /*processing the buffer */
+    bool result = process_received_packet(cpu_intercept, &mock_sync);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(result, PKT_MALF_MAGIC, "bad magic should be PKT_MALF_MAGIC.");
+
+    
+    ret = xQueueSend(empty_queue, &cpu_intercept, 0); /*sending the queue and putting it on cpu buf*/
+    TEST_ASSERT_EQUAL_INT_MESSAGE(pdPASS, ret, "CPU Failed to send the buffer to DMA.");
+
+    /* making sure it recycled the buffer */
+    AppBuffer *pool_filler_buf = NULL;
+    AppBuffer *recycled_buf = NULL; 
+
+    // Flushing the other pre-allocated buffers (bufs[1],...,bufs[C-1]) that was already waiting in the FIFO 
+    for(int i=0; i<POOL_SIZE - 1; i++) {
+        ret = xQueueReceive(empty_queue, &pool_filler_buf, portMAX_DELAY);
+        TEST_ASSERT_EQUAL_INT(pdPASS, ret);
+    }
+    
+
+    // Now, the next buffer in line is guaranteed to be te recycled dma_intercept block
+    ret = xQueueReceive(empty_queue, &recycled_buf, portMAX_DELAY); 
+    TEST_ASSERT_EQUAL_INT(pdPASS, ret);
+
+    // This assertion will now PASS successfully!
+    TEST_ASSERT_EQUAL_PTR(dma_intercept, recycled_buf); 
+
+    // Verify whole-array sanitation on the recycled buffer block
+    for(int i = 0; i < PKT_SIZE; i++) {
+        TEST_ASSERT_EQUAL_UINT8_MESSAGE(0x00, recycled_buf->rx_buf[i], "CPU failed to clear RX buf.");
+        TEST_ASSERT_EQUAL_UINT8_MESSAGE(0x00, recycled_buf->tx_buf[i], "CPU failed to clear TX buf.");
+    }
+
+}
 </file>
 
 <file path="test_app/CMakeLists.txt">
@@ -1059,6 +1270,27 @@ void buf_setup(void);
 void print_stress_results(void);
 </file>
 
+<file path="spi_slave/main/CMakeLists.txt">
+idf_component_register(SRCS "main.c"
+                            "spi_slave_pipeline/spi_slave.c"
+                            "control/pid_task.c"
+                            "buffering/buf_mgr.c"
+                            "../../shared/utils/forge_log.c"
+                            "../../shared/utils/dma_mgr.c"
+                            "../../shared/pid/pid.c"
+                        
+                    INCLUDE_DIRS "."
+                                 "spi_slave_pipeline"
+                                 "buffering"
+                                 "control"
+                                 "../../shared/pid" 
+                                 "../../shared/utils"
+                    REQUIRES driver
+                             esp_timer
+                             esp_rom
+                    )
+</file>
+
 <file path="spi_master/main/spi_master_pipeline/spi_master.c">
 #include "spi_master.h"
 
@@ -1259,27 +1491,6 @@ void master_transmit_task(void *pv) {
 }
 </file>
 
-<file path="spi_slave/main/CMakeLists.txt">
-idf_component_register(SRCS "main.c"
-                            "spi_slave_pipeline/spi_slave.c"
-                            "control/pid_task.c"
-                            "buffering/buf_mgr.c"
-                            "../../shared/utils/forge_log.c"
-                            "../../shared/utils/dma_mgr.c"
-                            "../../shared/pid/pid.c"
-                        
-                    INCLUDE_DIRS "."
-                                 "spi_slave_pipeline"
-                                 "buffering"
-                                 "control"
-                                 "../../shared/pid" 
-                                 "../../shared/utils"
-                    REQUIRES driver
-                             esp_timer
-                             esp_rom
-                    )
-</file>
-
 <file path="test_app/main/main.c">
 #include "unity.h"
 
@@ -1422,413 +1633,6 @@ idf_component_register(
         esp_driver_spi
         esp_rom
 )
-</file>
-
-<file path="README.md">
-# StreamForge
-
-**High-throughput SPI data pipeline for the ESP32-S3, built around DMA, double buffering, FreeRTOS queues, and explicit CPU/DMA buffer ownership.**
-
-StreamForge is an embedded systems project focused on building and validating a reliable SPI data pipeline rather than simply transferring bytes between two devices.
-
-The project uses an ESP32-S3 as the master and an SPI slave, with DMA-backed transactions and a double-buffered producer/consumer architecture designed to keep data moving while the CPU processes completed buffers.
-
----
-
-## Overview
-
-The core problem StreamForge explores is:
-
-> **How can an embedded system continuously receive SPI data through DMA while the CPU processes previous data without corrupting buffers or stalling the pipeline?**
-
-Instead of having the CPU wait for every SPI transaction to finish, StreamForge separates **DMA ownership** from **CPU ownership**.
-
-```text
-                    SPI
-                     │
-                     ▼
-              ┌─────────────┐
-              │  SPI / DMA  │
-              └──────┬──────┘
-                     │
-              Completed Buffer
-                     │
-                     ▼
-              ┌─────────────┐
-              │  Full Queue │
-              └──────┬──────┘
-                     │
-                     ▼
-              ┌─────────────┐
-              │     CPU     │
-              │  Consumer   │
-              └──────┬──────┘
-                     │
-                Buffer Cleared
-                     │
-                     ▼
-              ┌─────────────┐
-              │ Empty Queue │
-              └──────┬──────┘
-                     │
-                     ▼
-                 DMA Reuse
-
-```
-The result is a small producer/consumer pipeline where buffers continuously circulate between the DMA subsystem and the CPU.
-
-## Key Features
-- ESP32-S3 SPI master/slave communication
-- ESP-IDF
-- FreeRTOS
-- SPI DMA transactions
-- Double buffering
-- Producer/consumer architecture
-- FreeRTOS queues for buffer ownership transfer
-- Explicit CPU/DMA buffer ownership
-- Sequence-number validation
-- Magic-byte packet validation
-- Malformed-frame detection
-- Buffer recycling
-- DMA-capable heap allocation
-- Stress testing
-- Packet, sequence-error, malformed-frame, and timeout statistics
-- Memory-pressure testing
-- Configurable transaction sizes
-
----
-## Architecture
-
-StreamForge uses two buffers as a rotating pool.
-
-At any given time, a buffer is either:
-
-Available for DMA
-Owned by the DMA pipeline
-Waiting for CPU processing
-Owned by the CPU
-Returned to the DMA pool
-
-The queues represent ownership rather than simply acting as notification mechanisms.
-
-Empty Queue
-
-Contains buffers available for another DMA transaction.
-
-```
-empty_queue
-    │
-    ├── Buffer 0
-    └── Buffer 1
-```
-Full Queue
-
-Contains buffers whose DMA transaction has completed and are ready for CPU processing.
-```
-full_queue
-    │
-    ├── Buffer 0
-    └── Buffer 1
-```
-
-The consumer retrieves a completed buffer, validates and clears it, then returns it to the empty queue.
-
-This prevents the CPU from modifying a buffer while DMA may still be using it.
-
----
-
-## Packet Format
-
-StreamForge uses a simple packet structure for validation.
-```
-┌────────────┬────────────┬────────────────────────┐
-│ Magic Byte │ Sequence # │       Payload          │
-└────────────┴────────────┴────────────────────────┘
-     1 B          1 B              N B
-```
-###Magic Byte
-
-The first byte identifies a valid StreamForge frame.
-
-If the expected magic byte is missing, the frame is treated as malformed and discarded.
-
-Sequence Number
-
-The second byte is incremented for every transmitted packet.
-
-The consumer maintains an expected sequence number and compares it against the received value.
-
-This allows StreamForge to detect:
-
-- Dropped frames
-- Unexpected ordering
-- Synchronization problems
-- Pipeline failures
-
-When a sequence break is detected, the consumer resynchronizes to the received sequence number.
-
----
-
-## Buffer Ownership
-
-One of the primary design goals is making ownership explicit.
-
-              ┌─────────────┐
-              │ Empty Queue │
-              └──────┬──────┘
-                     │
-                     ▼
-                   DMA
-                     │
-                     ▼
-              ┌─────────────┐
-              │ Full Queue  │
-              └──────┬──────┘
-                     │
-                     ▼
-                   CPU
-                     │
-              clear / validate
-                     │
-                     ▼
-              ┌─────────────┐
-              │ Empty Queue │
-              └─────────────┘
-
-The CPU does not process a buffer until it has been transferred to the full queue.
-
-Likewise, a buffer is not returned to the DMA pipeline until CPU processing has completed.
-
-This makes buffer reuse deterministic and avoids accidental concurrent access.
-
----
-
-## DMA
-
-StreamForge allocates its transaction buffers from memory suitable for DMA operations.
-
-The allocation layer handles creation of the transmit and receive buffer pools and validates allocation success before the pipeline begins.
-
-The goal is to keep the DMA layer independent from the higher-level consumer logic.
-
-This also makes it possible to experiment with different buffer sizes and transaction counts without rewriting the pipeline architecture.
-
----
-
-## Concurrency
-
-The system uses separate FreeRTOS tasks for different responsibilities.
-
-Conceptually:
-```
-Master / Producer
-        │
-        ▼
-     SPI DMA
-        │
-        ▼
-     Full Queue
-        │
-        ▼
-    Consumer
-        │
-        ▼
-   Empty Queue
-```
-
-The producer and consumer operate independently and communicate through FreeRTOS queues.
-
-This allows the CPU to process one completed transaction while another buffer is being prepared for DMA.
-
----
-## Validation
-
-Each received frame goes through several checks.
-
-Sequence Validation
-`received_seq == expected_seq`
-
-If the values differ, a sequence error is recorded and the consumer resynchronizes.
-
----
-
-### Packet Validation
-
-The magic byte is checked independently.
-
-A malformed packet is dropped rather than being passed further through the pipeline.
-
----
-
-### Statistics
-
-The stress-test consumer tracks:
-```
-Received packets
-Valid packets
-Sequence errors
-Malformed packets
-Task timeouts
-```
-Example:
-```
-Received packets: 61
-Valid packets: 61
-Sequence break packets: 0
-Malformed packets: 0
-Task timeouts: 0
-Stress Testing
-```
-StreamForge includes a stress-testing path intended to expose pipeline failures under continuous operation.
-
-The test tracks both functional correctness and resource behavior.
-
-Example metrics include:
-
-packet throughput
-packet validity
-sequence integrity
-malformed frames
-task timeouts
-DMA-capable heap before/after testing
-
-Memory pressure can be measured using the DMA-capable heap:
-
-DMA heap before: 303240
-DMA heap after:  290308
-DMA heap delta:  -12932
-
-This provides a simple way to observe the memory cost of the active DMA pipeline.
-
-The stress-test logic is primarily a development/validation tool and is separate from the core data-transfer architecture.
-
----
-
-Why StreamForge?
-
-StreamForge was built to explore a problem that is easy to hide behind high-level APIs:
-
-`How do you move data continuously through an embedded system while multiple components need access to the same memory at different times?`
-
-The project focuses on the underlying mechanics:
-
-- DMA
-- memory ownership
-- buffering
-- synchronization
-- queue-based communication
-- validation
-- resource constraints
-
-rather than simply demonstrating that SPI communication works.
-
----
-
-### Technology
-
-| Area | Technology |
-| :--- | :--- |
-| MCUs | ESP32-S3 & ESP32 |
-| Language | C |
-| Framework | ESP-IDF |
-| RTOS | FreeRTOS |
-| Communication | SPI |
-| Data Transfer | DMA |
-| Synchronization | FreeRTOS Queues |
-| Memory | DMA-capable heap |
-| Testing | Stress / validation testing |
-
-
----
-
-## Project Structure
-
-A simplified view of the project:
-```
-StreamForge/
-├── spi_master/
-│   ├── main/
-│   │   ├── master.c
-│   │   ├── ...
-│   │   └── ...
-│   └── ...
-│
-├── spi_slave/
-│   ├── main/
-│   │   ├── slave.c
-│   │   ├── ...
-│   │   └── ...
-│   └── ...
-│
-└── README.md
-```
-The exact structure may evolve as additional testing and infrastructure are added.
-
----
-
-## Roadmap
-
-StreamForge is intentionally versioned as an evolving embedded systems project.
-
-**v1.0.0**
-
-Core SPI/DMA pipeline:
-
-- SPI communication
-- DMA
-- double buffering
-- FreeRTOS queues
-- CPU/DMA ownership
-- packet validation
-- sequence tracking
-- stress testing
-
-**v1.1.0**
-
-- Data-integrity improvements:
-- CRC-based packet validation
-- additional edge-case handling
-
-**v1.2.0**
-
-- Testing infrastructure:
-- Unity test framework
-- FFF
-- expanded test coverage
-
-**v1.3.0**
-
-Closed-loop buffer occupancy control:
-
-- PID-based adaptive rate regulation (where the data source or consumer rate is controllable)
-- Dynamic adjustment of producer/consumer rates
-- Buffer occupancy monitoring and target regulation
-Stability, response-time and underrun/overrun performance benchmarking
-
-**v1.4.0**
-
-- Higher-throughput SPI architecture:
-- Quad SPI
-- larger transactions
-- continued buffer/throughput optimization
-
-The project is intended to stop once the architecture has served its purpose rather than endlessly adding features.
-
----
-
-## Future Possibilities
-
-Potential extensions include:
-
-- larger transaction sizes
-- additional SPI slaves
-- more advanced CRC/error handling
-- throughput benchmarking
-- deeper memory-pressure testing
-- additional automated tests
-- multi-device SPI architectures
-
-These are intentionally secondary to keeping the core pipeline understandable and reliable.
 </file>
 
 <file path="spi_slave/main/spi_slave_pipeline/spi_slave.c">
@@ -2021,6 +1825,367 @@ void slave_transmit_task(void *pv) {
 }
 </file>
 
+<file path="spi_slave/main/main.c">
+#include "spi_slave_pipeline/spi_slave.h"
+#include "esp_err.h"
+#include "buffering/buf_mgr.h"
+
+#include "forge_err.h"
+#include "forge_log.h"
+
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "freertos/semphr.h"
+#include "pid_task.h"
+#include "app_types.h"
+#include "pid.h"
+#include "pid_task.h"
+
+static const char* TAG = "MAIN_SLAVE";
+extern size_t start_heap;
+extern size_t runtime_baseline_heap;
+
+static pipeline_ctx_t s_ctx = {0};
+
+void app_main(void) {
+
+    printMutex = xSemaphoreCreateMutex();
+
+    esp_err_t err;
+
+    buf_setup();
+    CHECK_ERR(err = init_slave_bus(), return);
+    
+    xTaskCreatePinnedToCore(slave_transmit_task, "SlaveTransmit", 8192, (void *)&s_ctx, 5, NULL, 1);
+    
+    xTaskCreatePinnedToCore(consumer_task, "ConsumerTask", 8192, (void*)&s_ctx, 5, NULL,  0);
+
+    //xTaskCreatePinnedToCore(pid_recon_task, "PidRecon", 4096, (void *)&s_ctx, 4, NULL, 0);
+    xTaskCreatePinnedToCore(pid_control_task, "PidControl", 6144, (void*)&s_ctx, 4, NULL, 0);
+
+    runtime_baseline_heap = heap_caps_get_free_size(MALLOC_CAP_DMA);
+    
+
+
+}
+</file>
+
+<file path="README.md">
+# StreamForge
+
+**A closed-loop SPI data pipeline on ESP32-S3: DMA, double buffering, explicit buffer
+ownership, and a PI controller regulating buffer occupancy in real time.**
+
+StreamForge is not "how to transfer bytes over SPI". It is the answer to two questions:
+how do you keep data moving continuously while two subsystems own the same memory at
+different times, and **how do you keep that pipeline at a chosen operating point when
+nothing about it is constant.**
+
+---
+
+## Headline results
+
+68 s closed-loop run, 1941 packets, no errors.
+
+| | |
+|---|---|
+| Setpoint held | **99.1 %** of samples (6730 / 6794) |
+| Steady-state error | **0 buffers** |
+| Settling time | **2.5 s** from boot |
+| Overshoot | **25 %** (1 buffer) |
+| Actuator saturation | **never** (u ∈ [0.238, 0.342] of [0.125, 2.0]) |
+| Sequence errors | **0** |
+| Malformed packets | **0** |
+| Task timeouts | **0** |
+| Heap drift over 60 s | **0 bytes** (356 156 → 356 156, 1714 packets) |
+| Peak stack (PID task) | **2156 B** of 6144 B |
+
+---
+
+## The control problem
+
+The pipeline has a buffer pool. If the producer outruns the consumer the pool fills to
+its ceiling; if the consumer outruns the producer it drains to its floor. Neither is
+useful. The goal is to hold a setpoint in the middle.
+
+| | |
+|---|---|
+| **Measurement** | occupancy `N = POOL_SIZE − uxQueueMessagesWaiting(empty_queue)` |
+| **Setpoint** | `r = 4` of 8 buffers |
+| **Actuator** | the master's inter-transaction delay `pace_ms` |
+| **Controller** | velocity-form PI, `T_s = 10 ms` |
+| **Disturbance** | the consumer's service time (`vTaskDelay(35)`) |
+
+### The plant is an integrator with dead time
+
+```
+N[k] = N[k-1] + a[k] − d[k]
+```
+
+Occupancy is the accumulated difference between arrivals and departures. That is the
+discrete integrator equation, so the plant is type-1: **there is no restoring force.**
+Leave the loop open and `N` runs to whichever rail the rates favour and stays there.
+That is what makes the controller load-bearing rather than decorative — the loop does
+not "settle" without one.
+
+Because the actuator *is* a delay, the dead time is not a constant: it contains a pace
+period, so it moves with the operating point. Measured open loop: **T_d ≈ 20–30 ms**;
+the closed-loop loop delay at the operating point works out to **≈ 11 ticks
+(110 ms)**.
+
+### Why the velocity form, and why no D
+
+$$\Delta u[k] = K_p\bigl(e[k]-e[k-1]\bigr) + K_iT_s\,e[k]$$
+
+* **Velocity form.** Its only state is `u_prev`, and that is clamped. **Integral windup
+  is structurally impossible** — there is no accumulator to run away while the actuator
+  sits at a rail. It also gives bumpless start: seed `u_prev` with the current pace and
+  the controller takes over with no jump.
+* **No D term.** The measurement is an integer occupancy. Differentiating it amplifies
+  quantisation noise — the "derivative" is either zero or a spike. A documented
+  rejection, not an omission.
+* **Gains verified on silicon, both of them.** `e = ±1 → Δu = ∓0.0415`
+  (0.0400 from `K_p` + 0.0015 from `K_iT_s`); and during a held error the boot ramp
+  steps `u` by exactly 0.0015 per tick.
+
+### Parameter rationale
+
+Every number is coupled. Change one and the chain moves:
+`CONSUMER_DELAY_MS → d → steady-state pace → loop delay → K_max → K_P → quantisation floor`.
+
+| Parameter | Value | Why |
+|---|---|---|
+| `POOL_SIZE` | 8 | ceiling of `N`; the pool is 8×2×16 B = 256 B of DMA heap |
+| `PRIME_COUNT` | 2 | buffers pre-armed into DMA — **sets the floor of `N`** |
+| `r` | 4 | interior to [2, 8] → authority in both directions |
+| `TS_MS` | 10 | 100 Hz — 5–10 samples per dead time |
+| `PACE_FASTEST_MS` | 5 | OS overhead floor (`vTaskDelay(1)` does not deliver 1 ms) |
+| `PACE_SLOWEST_MS` | 80 | must exceed the load, or `N` saturates at the ceiling |
+| `U_MAX` / `U_MIN` | 2.0 / 0.125 | arrivals per tick, `TS_MS / pace` |
+| `CONSUMER_DELAY_MS` | 35 | the disturbance: `d` = 28.6 pkt/s |
+| `K_P` | 0.04 | 27 % of the ceiling at the operating point (~3.7× margin) |
+| `KI_TS` | 0.0015 | `K_i·T_s ≈ K_P/27` |
+| `K_D` | 0 | rejected — see above |
+
+**Stability ceiling** (proportional-only result, derived from the characteristic
+polynomial): `K_max = 2 sin(π / (2(2d−1)))`.
+
+| d (ticks) | K_max |
+|---|---|
+| 3 (sim) | 0.618 |
+| **11 (operating point)** | **0.149** |
+| 20 (slow rail) | 0.080 |
+
+Validated in the Python model: at `T_d = 3` the measured boundary was ≈ 0.6 against a
+predicted 0.618; at `T_d = 5` the loop was unstable at 0.5 against a predicted ceiling
+of 0.347.
+
+### The quantisation floor — the real performance limit
+
+Two discrete effects bound performance, and neither is fixable by tuning:
+
+* **The measurement is an integer buffer.** The smallest error the controller can see is
+  ±0.5 buffer. Holding `N = 4` to within one buffer *is* the resolution of the sensor.
+* **The actuator is a 1 ms byte.** At the operating pace of 34 ms, one LSB is **2.9 %**
+  of the rate. A useful design floor follows: the pace must satisfy
+  `pace ≥ √(T_s / K_p)` = 16 ms, or the controller's smallest correction is finer than
+  the actuator can express. The operating point sits ≥ 2× above it (≈ 5 LSBs per buffer
+  of error).
+
+### The command channel
+
+SPI is full duplex, and the slave's `tx_buf` was previously unused. It now carries the
+control command back to the master:
+
+| direction | carrier | meaning |
+|---|---|---|
+| slave → master | slave `tx_buf[2]` → master `rx_buf[2]` | the PID's commanded pace |
+| master → slave | master `tx_data[2]` → slave `rx_buf[2]` | the master's *actual* pace (echo) |
+
+The echo exists because the two boards have independent clocks: it lets the slave log
+both signals against one timestamp. It is also the diagnostic that proves the actuator
+is being honoured.
+
+**Measured command-path latency: 130 ms (13 samples)** — an echo-lag fit over windows
+around pace transitions. Consistent with the loop-delay decomposition (110 ms) plus one
+in-flight transaction. A pace byte of 0 means "no command yet" and is used only during
+boot.
+
+---
+
+## Architecture
+
+Two FreeRTOS queues carry **ownership tokens**, not notifications. A buffer is in
+exactly one of four places: `empty_queue`, armed in DMA, `full_queue`, or held by the
+consumer.
+
+```
+        ┌────────────┐   arm    ┌──────────┐  complete  ┌──────────┐
+        │ empty_queue├─────────►│ SPI/DMA  ├───────────►│full_queue│
+        └────────────┘          └──────────┘            └────┬─────┘
+              ▲                                               │
+              │           ┌──────────┐                        ▼
+              └───────────┤ consumer │◄───────────────────────┘
+                          └──────────┘
+              N = POOL_SIZE − uxQueueMessagesWaiting(empty_queue)
+```
+
+**Priming.** A slave cannot clock itself, so buffers must be armed in the driver before
+the master speaks. The primed count is therefore the **floor** of occupancy, and the
+pool size is the **ceiling**. Priming the whole pool (all 8) leaves `empty_queue` empty
+forever and the plant goes dead — occupancy pins at 8 and no pace can move it. Priming
+2 of 8 leaves the setpoint interior and both directions of authority.
+
+**Pool of 8, not 2.** With 2 buffers occupancy takes three values and the controller
+degenerates into a bang-bang relay. 8 gives 9 levels and headroom on both sides.
+
+---
+
+## Measured results
+
+Full method and per-metric provenance in [`sim/benchmark.py`](sim/benchmark.py); raw
+capture in [`docs/trace_closed_loop.txt`](docs/trace_closed_loop.txt).
+
+![closed loop](docs/hw_trace_closed_loop.png)
+
+*Top: occupancy `N`. Middle: commanded pace vs. the pace echoed back by the master.
+Bottom: controller output `u`, with the steady-state load `d` marked. Boot transient
+settles in 2.5 s; the excursion at t ≈ 29 s is a disturbance the loop rejects.*
+
+| Metric | Value | How measured |
+|---|---|---|
+| Duration / packets | 67.9 s / 1941 | capture |
+| Throughput | 28.6 pkt/s (458 B/s @ 16 B) | `Δpackets / Δt` |
+| Occupancy distribution | 3: 44 · **4: 6730** · 5: 20 | 99.1 % at setpoint |
+| Steady-state error | 0 buffers | mean `N` over the last 20 s |
+| Settling time | 2.5 s | last sample ≠ r within the boot window |
+| Overshoot | 25 % (1 buffer) | peak `N` in the transient |
+| Disturbances after boot | 4, each 1 buffer, each 1 sample | bursts of `N ≠ r` |
+| Disturbance recovery | 4 single-sample excursions after boot, all exactly 1 buffer — consistent with the ±0.5 buffer measurement floor. The loop returned to r within one control period. |
+| Saturation | 0 samples | `u` ∈ [0.238, 0.342]; `pace` ∈ [29, 42] |
+| Command-path latency | 130 ms | echo-lag fit, peak plateau 11–14 samples |
+| Heap over 60 s | 356 156 → 356 156, **0 B drift** | `#heap` every 10 s, 1714 packets |
+| Peak stack | 2156 B of 6144 (3.9 KB free) | `6144 − uxTaskGetStackHighWaterMark` |
+| Reliability | rec 1714 / valid 1713, seq 0, magic 0, crc 0, timeout 0 | `#stats` |
+
+`rec − valid = 1` is not a dropped packet: `rec` increments on dequeue and `valid`
+~35 ms later after processing, so a snapshot taken in between shows the packet in
+flight.
+
+### Python model
+
+The controller was developed against a simulation of the plant
+([`sim/plant.py`](sim/plant.py)) with the same structure as the firmware, and both
+PID forms ([`sim/pid.py`](sim/pid.py)). It produced the offset formula
+(`N_ss = r − d/K_p`), the stability boundary and the windup comparison before any of it
+ran on hardware.
+
+| Simulated (`T_d` = 2 ticks) | |
+|---|---|
+| Offset at `K_p` = 0.3 / 0.4 / 0.5 | 0.667 / 1.503 / 1.897 — formula predicts 0.667 / 1.500 / 2.000 |
+| Windup, no clamp vs conditional integration | 49 ticks pinned at ceiling vs 5 |
+| Oscillation period at the boundary | 10.5–11 ticks measured, 10.7 predicted, 12 from the continuous formula |
+
+![windup](docs/internals.png)
+
+---
+
+## Validation
+
+Unity tests on target ([`test_app`](test_app/)), 8 tests:
+
+| Test | What it proves |
+|---|---|
+| `test_pid_matches_python_trace` | the C module replays a Python-generated `(N, u)` golden vector |
+| `test_pid_clamps_high` / `_low` | output clamps are correct at both rails |
+| `test_pid_seed_no_kick` | seeding suppresses the first-tick proportional kick |
+| `test_pid_integrates` | constant error raises `u` by `Ki_ts·e` per tick |
+| `test_wrong_magic_byte_gets_dropped` | bad magic → `PKT_MALF_MAGIC`, buffers cleared |
+| `test_wrong_seq_gets_dropped` | sequence break → `PKT_SEQ_BREAK`, resync, buffers cleared |
+| `test_pipeline_MalformedPacket_...` | an integration test of queue ownership and buffer recycling |
+
+`pid.c` has **zero ESP dependencies** — no `esp_log`, no FreeRTOS, no `esp_timer` — so
+the arithmetic is host-testable and the module ports unchanged to another MCU.
+
+---
+
+## Findings worth keeping
+
+* **The floor is quantisation, not the gains.** `N` is an integer, so ±0.5 buffer is the
+  sensor resolution; no tuning improves on it.
+* **The dead time is state-dependent** because the actuator is a delay — the class of
+  problem textbook loops don't have.
+* **Priming sets the occupancy floor.** Priming all 8 buffers removed the plant's
+  dynamics entirely.
+* **A hidden liveness dependency.** The consumer task was bounded at 30 s by an earlier
+  stress-test timer. When it exited, buffers stopped returning, `N` pinned at 8 and the
+  pipeline deadlocked — the controller was still running and correct, but the plant had
+  stopped. The signature (`pace_seen` frozen, `delta_d` = 0) is now documented.
+* **Instability is not the only failure mode.** The two others were actuator saturation
+  and the loop simply not being driven. A flat trace proves nothing about whether the
+  controller still *does* anything — the disturbance at t ≈ 29 s does.
+
+### Crash attribution — honest note
+
+An earlier build crashed at ~49 s. It stopped after the PID task stack went from 4096 to
+6144 B, but the measured high-water mark is 2156 B, meaning the 4096 B allocation had
+~1.9 KB spare. **So the stack was not the root cause.** CPU frequency (160 → 240 MHz)
+and the console baud rate changed in the same build; the crash has not recurred across
+several 60 s+ runs. Root cause: not definitively identified.
+
+---
+
+## Build and run
+
+```powershell
+. .\env.ps1                  # IDF_PATH, toolchain, clears ambient IDF_TARGET
+
+make build                   # all three projects
+make flash-master            # ESP32,    COM7
+make flash-slave             # ESP32-S3, COM5
+
+make capture-slave           # raw serial capture → trace.txt  (Ctrl+C to stop)
+
+python sim\benchmark.py docs\trace_closed_loop.txt   # → benchmarks.csv + markdown
+python sim\plot_hw_trace.py docs\trace_closed_loop.txt
+```
+
+Note: `idf.py monitor` buffers stdout when redirected, which silently discards the
+panic text on Ctrl+C. `capture-slave` uses raw pyserial for that reason.
+
+---
+
+## Roadmap
+
+* **v1.0.0** — SPI/DMA pipeline, double buffering, FreeRTOS queues, ownership, stress testing ✅
+* **v1.1.0** — CRC16 validation, sequence tracking ✅
+* **v1.2.0** — Unity + FFF test infrastructure ✅
+* **v1.3.0** — closed-loop buffer occupancy control ✅
+  * occupancy measurement, velocity-form PI, pace command channel
+  * dead-time characterisation, stability ceiling, quantisation analysis
+  * stability, response-time and underrun/overrun benchmarking
+* **v1.4.0** — higher throughput
+  * `PKT_SIZE` 16 → 256 B, SCLK 1 → 8 MHz
+  * theoretical vs. empirical `K_max(d)` and `P(d)` curves
+  * re-measure the dead time at the new operating point
+
+---
+
+## Technology
+
+| Area | Technology |
+|---|---|
+| MCUs | ESP32 (master) · ESP32-S3 (slave) |
+| Language | C |
+| Framework | ESP-IDF 5.5 |
+| RTOS | FreeRTOS |
+| Communication | SPI (DMA, full duplex) |
+| Synchronisation | FreeRTOS queues, semaphore |
+| Memory | DMA-capable heap, static pools |
+| Control | discrete PI, velocity form, `T_s` = 10 ms |
+| Testing | Unity, FFF, Python reference model |
+</file>
+
 <file path="test_app/main/test_crc.c">
 #include "unity.h"
 #include "fff.h"
@@ -2033,9 +2198,10 @@ void slave_transmit_task(void *pv) {
 #include "freertos/queue.h"
 #include "esp_rom_crc.h"
 
-
 #include "spi_slave.h"
 #include "buf_mgr.h"
+#include "pid_defs.h"
+#include "dma_mgr.h"
 
 FAKE_VALUE_FUNC(void *, dma_alloc, size_t);
 
@@ -2275,51 +2441,6 @@ if __name__ == "__main__":
     dump_trace()
 </file>
 
-<file path="spi_slave/main/main.c">
-#include "spi_slave_pipeline/spi_slave.h"
-#include "esp_err.h"
-#include "buffering/buf_mgr.h"
-
-#include "forge_err.h"
-#include "forge_log.h"
-
-#include "freertos/FreeRTOS.h"
-#include "freertos/task.h"
-#include "freertos/semphr.h"
-#include "pid_task.h"
-#include "app_types.h"
-#include "pid.h"
-#include "pid_task.h"
-
-static const char* TAG = "MAIN_SLAVE";
-extern size_t start_heap;
-extern size_t runtime_baseline_heap;
-
-static pipeline_ctx_t s_ctx = {0};
-
-void app_main(void) {
-
-    printMutex = xSemaphoreCreateMutex();
-
-    esp_err_t err;
-
-    buf_setup();
-    CHECK_ERR(err = init_slave_bus(), return);
-    
-    xTaskCreatePinnedToCore(slave_transmit_task, "SlaveTransmit", 8192, (void *)&s_ctx, 5, NULL, 1);
-    
-    xTaskCreatePinnedToCore(consumer_task, "ConsumerTask", 8192, (void*)&s_ctx, 5, NULL,  0);
-
-    //xTaskCreatePinnedToCore(pid_recon_task, "PidRecon", 4096, (void *)&s_ctx, 4, NULL, 0);
-    xTaskCreatePinnedToCore(pid_control_task, "PidControl", 6144, (void*)&s_ctx, 4, NULL, 0);
-
-    runtime_baseline_heap = heap_caps_get_free_size(MALLOC_CAP_DMA);
-    
-
-
-}
-</file>
-
 <file path="spi_slave/main/control/pid_task.c">
 #include "pid_task.h"
 #include "buf_mgr.h"
@@ -2353,7 +2474,6 @@ void pid_control_task(void *pv) {
     assert(ctx != NULL);
     static pid_ctrl_t s_pid;
 
-
     //pid ctrl config
     pid_init(&s_pid, K_P, KI_TS, 0.0f, /*u_prev: 35 is the delay d*/(float)TS_MS/CONSUMER_DELAY_MS, U_MAX, R);
 
@@ -2363,12 +2483,30 @@ void pid_control_task(void *pv) {
     bool link_active = false;
 
     printf("t_n,N_k,u_k,pace_cmd,pace_seen,delta_d\n");
+
     for(;;) {        
         uint32_t N_k = get_pipeline_occupancy();
         static uint32_t hwm_n = 0;
         if (++hwm_n >= 100) {
             hwm_n = 0;
-            printf("# hwm pid=%u\n", (unsigned)uxTaskGetStackHighWaterMark(NULL));
+            printf("#hwm pid=%u\n", (unsigned)uxTaskGetStackHighWaterMark(NULL));
+        }
+
+        //heap every 10s
+        static uint32_t heap = 0;
+        if(++heap >= 1000) {
+            heap = 0;
+            printf("#heap,%u\n", (unsigned)heap_caps_get_free_size(MALLOC_CAP_DMA));
+        }
+
+        //pipeline stats every 10s
+        static uint32_t stat_n = 0;
+        if(++stat_n >= 1000) {
+            stat_n=0;
+            pipeline_stats_t st;
+            get_pipeline_stats(&st);
+            printf("#stats,%" PRId64 ",%" PRId64 ",%" PRId64 ",%" PRId64 ",%" PRId64 ",%" PRId64 "\n",
+           st.rec, st.valid, st.seq_err, st.magic_malf, st.crc_malf, st.pkt_timeout);
         }
         
         //if the link isnt actually active, dont integrate. keep at eq until we link
@@ -2510,6 +2648,7 @@ export PATH := $(IDF_ADD_PATHS);$(PATH)
 IDF = "$(IDF_PYTHON)" "$(IDF_PATH)/tools/idf.py"
 
 
+BAUD_RATE ?= 460800
 
 
 PORT_MASTER ?= COM7
@@ -2539,7 +2678,8 @@ export PYTHONUNBUFFERED := 1
 
 #log captures
 capture-slave:
-	-$(IDF) -C $(SLAVE_DIR) -p $(PORT_SLAVE) monitor > $(CAPTURE_FILE) 2>&1
+	"$(IDF_PYTHON)" sim/capture.py $(PORT_SLAVE) $(BAUD_RATE) $(CAPTURE_FILE)
+
 
 capture-master:
 	$(IDF) -C $(MASTER_DIR) -p $(PORT_MASTER) monitor > $(CAPTURE_FILE)
@@ -2549,6 +2689,11 @@ trace:
 
 trace-open:
 	cmd /c start "" sim\hw_trace.png
+
+benchmark:
+	cd sim && python benchmark.py "$(abspath $(CAPTURE_FILE))"
+hwm:
+	powershell -NoProfile -Command "Select-String -Path trace.txt -Pattern 'hwm' | Select-Object -Last 5"
 
 #sim
 sweep-ki:
