@@ -146,9 +146,8 @@ flowchart LR
 
 ### The plant is an integrator with dead time
 
-```
-N[k] = N[k-1] + a[k] − d[k]
-```
+$$N[k] = N[k-1] + a[k] - d[k]$$
+
 
 Occupancy is the accumulated difference between arrivals and departures — the discrete
 integrator equation. So the plant is type-1: **there is no restoring force.** Leave the
@@ -268,17 +267,18 @@ later after processing, so a snapshot taken in between shows the packet in fligh
 
 #### SCLK 1 → 8 MHz
 
-A transaction takes `PKT_SIZE × 8 / SCLK`. At 1 MHz with 256-byte packets that is
-**2.05 ms** — 41 % of the fastest pace the actuator can command (5 ms), so the pace the
-controller writes is not the pace the plant receives. Requiring `t_txn ≤ 5 %` of the
-5 ms floor gives
+A transaction takes $t_{\text{txn}} = \frac{\text{PKT\_SIZE} \times 8}{\text{SCLK}}$. At $1\text{ MHz}$ with $256$-byte packets that is
+**$2.05\text{ ms}$** — $41\%$ of the fastest pace the actuator can command ($5\text{ ms}$), so the pace the
+controller writes is not the pace the plant receives. Requiring $t_{\text{txn}} \leq 5\%$ of the
+$5\text{ ms}$ floor gives
 
-    2048 bits / 250 µs = 8.19 MHz  →  SCLK = 8 MHz  (256 µs, 5.1 %)
+$$\frac{2048\text{ bits}}{250\ \mu\text{s}} = 8.19\text{ MHz} \implies \text{SCLK} = 8\text{ MHz} \quad (256\ \mu\text{s},\ 5.1\%)$$
 
-8 MHz is the lowest standard value that satisfies it, comes from an integer divider
-(80 MHz APB / 10), and sits with 2× margin under jumper-wire signal integrity —
+$8\text{ MHz}$ is the lowest standard value that satisfies it, comes from an integer divider
+($80\text{ MHz APB} / 10$), and sits with $2\times$ margin under jumper-wire signal integrity —
 verified: **0 CRC / 0 magic / 0 sequence errors at 8 MHz with 256 B**. The slave needs
 no change; it takes the master's clock.
+
 
 #### PKT_SIZE 16 → 256 B
 
@@ -302,15 +302,16 @@ two builds. The throughput win comes from `PKT_SIZE`; the rate is the consumer's
 
 ![theory](docs/kmax_theory_vs_empirical.png)
 
-`K_max = 2 sin(π/(2(2d−1)))`, the proportional-only stability ceiling from the
-characteristic polynomial `z^d − z^(d−1) + K = 0`. The red point is a boundary measured
-in the Python model at `T_d = 3` (0.60 against a predicted 0.618); the green square is
+$K_{\max} = 2\sin\left(\frac{\pi}{2(2d-1)}\right)$, the proportional-only stability ceiling from the
+characteristic polynomial $z^d - z^{d-1} + K = 0$. The red point is a boundary measured
+in the Python model at $T_d = 3$ ($0.60$ against a predicted $0.618$); the green square is
 the shipped hardware operating point. Right: the ring period at the boundary,
-`P = 4d − 2`. **Inverting the closed form on the measured `K = 0.60` recovers
-`d = 3.08`**, matching the simulated `d = 3` — the algebra and the discrete model agree.
+$P = 4d - 2$. **Inverting the closed form on the measured $K = 0.60$ recovers
+$d = 3.08$**, matching the simulated $d = 3$ — the algebra and the discrete model agree.
 
-Validated in the model: at `T_d = 3` the boundary measured ≈ 0.60; at `T_d = 5` the loop
-was unstable at 0.5 against a predicted ceiling of 0.347.
+Validated in the model: at $T_d = 3$ the boundary measured $\approx 0.60$; at $T_d = 5$ the loop
+was unstable at $0.5$ against a predicted ceiling of $0.347$.
+
 
 ### Stability boundary measured on hardware
 
