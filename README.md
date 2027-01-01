@@ -267,7 +267,7 @@ later after processing, so a snapshot taken in between shows the packet in fligh
 
 #### SCLK 1 → 8 MHz
 
-A transaction takes $t_{\text{txn}} = \frac{\text{PKT\_SIZE} \times 8}{\text{SCLK}}$. At $1\text{ MHz}$ with $256$-byte packets that is
+A transaction takes $t_{\text{txn}} = \frac{\text{PKT}_{\text{SIZE}} \times 8}{\text{SCLK}}$. At $1\text{ MHz}$ with $256$-byte packets that is
 **$2.05\text{ ms}$** — $41\%$ of the fastest pace the actuator can command ($5\text{ ms}$), so the pace the
 controller writes is not the pace the plant receives. Requiring $t_{\text{txn}} \leq 5\%$ of the
 $5\text{ ms}$ floor gives
