@@ -337,22 +337,23 @@ Two results:
   buffers of the pool floor (2) or ceiling (8) — the excursion is set by the measurement
   resolution, not by actuator saturation (except at 0.15, which clips).
 
-### Loop delay: three routes to d = 11
+### Loop delay: three routes to $d = 11$
 
 | method | value |
 |---|---|
-| **ring period at the boundary** (autocorrelation of the occupancy error) | **P = 42 ticks = 420 ms → d = (P + 2)/4 = 11** |
-| delay accounting | `1 + 3.5 × pace/T_s ≈ 12.9`, with the write→stamp phase uniform over one transaction → an **11–15** range |
-| echo lag (`cmd` → `pace_seen`) | 13 samples = 130 ms — the actuation loop **plus one extra hop** (the master re-stamps its pace into the returned frame) |
+| **ring period at the boundary** (autocorrelation of the occupancy error) | **$P = 42\text{ ticks} = 420\text{ ms} \implies d = \frac{P + 2}{4} = 11$** |
+| delay accounting | $1 + 3.5 \times \frac{\text{pace}}{T_s} \approx 12.9$, with the $\text{write} \to \text{stamp}$ phase uniform over one transaction $\implies$ an **$11\text{--}15$** range |
+| echo lag (`cmd` → `pace_seen`) | $13\text{ samples} = 130\text{ ms}$ — the actuation loop **plus one extra hop** (the master re-stamps its pace into the returned frame) |
 
-The measured 11 is the best case of the accounting range; the echo lag includes the
+The measured $11$ is the best case of the accounting range; the echo lag includes the
 return hop. The delay is what it is because **`PRIME_COUNT = 2` puts one buffer ahead of
-the stamped one**: `B = PRIME_COUNT × T_txn`. Priming deeper makes the dead time worse,
+the stamped one**: $B = \text{PRIME}_{\text{COUNT}} \times T_{\text{txn}}$. Priming deeper makes the dead time worse,
 linearly.
 
-    d = 11  →  K_max = 2 sin(π/(2·21)) = 0.1495  →  K_P = 0.04 is 27 % (3.7× margin)
+$$d = 11 \implies K_{\max} = 2\sin\left(\frac{\pi}{2 \cdot 21}\right) = 0.1495 \implies K_P = 0.04 \text{ is } 27\% \text{ (}3.7\times\text{ margin)}$$
 
 ---
+
 
 ## Testing: three layers
 
